@@ -8,6 +8,7 @@ import { getClientRequestTimeoutDetails } from "@/api/request-timeout";
 import { isRateLimitedError } from "@/auth/errors";
 
 import { APP_NAME } from "./app-info";
+import { browserModuleLoadEnvironment, moduleLoadDiagnosticTags } from "./module-load-diagnostics";
 import { isPreloadRecoveryPending, moduleLoadRecoveryTags } from "./runtime-errors";
 
 const sentryEventIds = new WeakMap<object, string>();
@@ -91,6 +92,28 @@ function initSentry() {
     beforeBreadcrumb: keepAppBreadcrumbOnly,
     beforeSend: sanitizeSentryEvent,
   });
+  Sentry.addEventProcessor(addModuleLoadDiagnostics);
+}
+
+async function addModuleLoadDiagnostics(
+  event: Sentry.Event,
+  hint: { originalException?: unknown },
+): Promise<Sentry.Event> {
+  const tags = event.tags ?? {};
+  if (tags.module_load_failure !== "true" || tags.module_recovery_attempted === "false") {
+    return event;
+  }
+  const message =
+    hint.originalException instanceof Error
+      ? hint.originalException.message
+      : (event.exception?.values?.[0]?.value ?? "");
+  return {
+    ...event,
+    tags: {
+      ...tags,
+      ...(await moduleLoadDiagnosticTags(message, browserModuleLoadEnvironment())),
+    },
+  };
 }
 
 function exceptionValues(event: ErrorEvent) {
@@ -280,6 +303,7 @@ function captureAppException(
 }
 
 export {
+  addModuleLoadDiagnostics,
   addAppBreadcrumb,
   captureAppException,
   createSentryReactErrorHandler,
