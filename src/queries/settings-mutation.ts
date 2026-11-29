@@ -54,6 +54,23 @@ type UserSettingsMutationOptions = SettingsCacheOptions & {
   onSaved?: (saved: UserSettings, context: SettingsSaveContext | undefined) => void;
 };
 
+const confirmedSmartSearchByClient = new WeakMap<QueryClient, boolean>();
+
+function recordConfirmedSmartSearch(queryClient: QueryClient, settings: UserSettings | undefined) {
+  const smartSearch = settings?.search?.smartSearch;
+  if (smartSearch === undefined) {
+    confirmedSmartSearchByClient.delete(queryClient);
+  } else {
+    confirmedSmartSearchByClient.set(queryClient, smartSearch);
+  }
+}
+
+function cacheHoldsServerSettings(queryClient: QueryClient) {
+  const noEarlierSave = queryClient.isMutating({ mutationKey: USER_SETTINGS_MUTATION_KEY }) <= 1;
+  const state = queryClient.getQueryState(USER_SETTINGS_QUERY_KEY);
+  return noEarlierSave && state?.isInvalidated !== true;
+}
+
 function applySettingsUpdate(settings: UserSettings, update: SettingsUpdate) {
   return typeof update === "function" ? update(settings) : update;
 }
@@ -91,6 +108,7 @@ async function settingsForSave({
   }
 
   const serverSettings = await api.getUserSettings();
+  recordConfirmedSmartSearch(queryClient, serverSettings);
   const next = applySettingsUpdate(serverSettings, update);
   return hasCompleteSettingsDomains(next) ? next : mergeSettingsDomains(serverSettings, next);
 }
@@ -107,7 +125,10 @@ async function saveSettings({
   update,
 }: Pick<SaveSettingsOptions, "api" | "queryClient" | "update">) {
   const settings = await settingsForSave({ api, queryClient, update: updateOf(update) });
-  return api.saveUserSettings(isSmartSearchWrite(update) ? settings : withoutSmartSearch(settings));
+  return api.saveUserSettings(
+    isSmartSearchWrite(update) ? settings : withoutSmartSearch(settings),
+    confirmedSmartSearchByClient.get(queryClient),
+  );
 }
 
 export async function prepareSettingsSave({
@@ -118,6 +139,9 @@ export async function prepareSettingsSave({
 }) {
   await queryClient.cancelQueries({ queryKey: USER_SETTINGS_QUERY_KEY });
   const previousSettings = queryClient.getQueryData<UserSettings>(USER_SETTINGS_QUERY_KEY);
+  if (cacheHoldsServerSettings(queryClient)) {
+    recordConfirmedSmartSearch(queryClient, previousSettings);
+  }
   const stagedSettings = previousSettings
     ? applySettingsUpdate(previousSettings, updateOf(update))
     : undefined;
@@ -185,6 +209,7 @@ export function userSettingsMutationOptions({
     mutationFn: (update) => saveSettings({ api, queryClient, update }),
     onMutate: (update) => prepareSettingsSave({ queryClient, update }),
     onSuccess: (saved, update, context) => {
+      recordConfirmedSmartSearch(queryClient, saved);
       cacheSavedSettings({ context, queryClient, settings: saved, writeCachedSettings });
       if (searchModeChanged(update, context?.previousSettings, saved)) {
         startSearchGeneration(queryClient);
