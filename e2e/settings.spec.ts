@@ -12,6 +12,8 @@ import {
   folderResponse,
   indexer,
   indexersResponse,
+  searchResponse,
+  searchResult,
   userSettings,
   userFile,
 } from "./support/seeds";
@@ -682,6 +684,7 @@ test.describe("settings", () => {
     expect(savedSettings?.search?.rememberQuickFilters ?? false).toBe(false);
     expect(String(savedSettings?.download?.folderId)).toBe("42");
     expect(savedSettings?.catalog?.moviesSource).toBe("MOVIES_SOURCE_YTS");
+    expect(savedSettings?.search?.smartSearch).toBe(false);
   });
 
   test("sign-out link navigates to sign-out page", async ({ authenticatedPage, mockRpc }) => {
@@ -824,33 +827,54 @@ test.describe("settings", () => {
     expect(savedSearches.at(-1)?.filterResultsWithNoSeeders).toBe(true);
   });
 
-  test("smart search starts off and the toggle saves the user's choice", async ({
-    authenticatedPage,
-    mockRpc,
-  }) => {
-    let settingsState = userSettings();
-    const savedSmartSearch: (boolean | undefined)[] = [];
-
-    await mockRpc(baseSettingsMethods());
-    await authenticatedPage.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
+  async function routeSmartSearchServer(
+    page: Page,
+    initial: { smartSearch: boolean; saveResponseOmitsSmartSearch?: boolean },
+  ) {
+    const server = {
+      settings: userSettings() as Record<string, unknown>,
+      smartSearch: initial.smartSearch,
+      savedSearches: [] as NonNullable<RequestSettingsPayload["search"]>[],
+    };
+    const stored = () => ({
+      ...server.settings,
+      search: {
+        ...(server.settings.search as Record<string, unknown>),
+        smartSearch: server.smartSearch,
+      },
+    });
+    await page.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(settingsState),
+        body: JSON.stringify(stored()),
       });
     });
-    await authenticatedPage.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
+    await page.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
       const body = route.request().postDataJSON() as { settings?: RequestSettingsPayload };
-      savedSmartSearch.push(body.settings?.search?.smartSearch);
+      const search = body.settings?.search ?? {};
+      server.savedSearches.push(search);
+      if (search.smartSearch !== undefined) {
+        server.smartSearch = search.smartSearch;
+      }
       if (body.settings) {
-        settingsState = body.settings as typeof settingsState;
+        server.settings = body.settings;
       }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(settingsState),
+        body: JSON.stringify(initial.saveResponseOmitsSmartSearch ? server.settings : stored()),
       });
     });
+    return server;
+  }
+
+  test("smart search starts off and the toggle saves the user's choice", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(baseSettingsMethods());
+    const server = await routeSmartSearchServer(authenticatedPage, { smartSearch: false });
 
     await authenticatedPage.goto("/settings");
     const smartSearch = settingsPage(authenticatedPage).getByRole("checkbox", {
@@ -859,14 +883,126 @@ test.describe("settings", () => {
     await expect(smartSearch).toHaveAttribute("aria-checked", "false", { timeout: 5000 });
 
     await smartSearch.click();
-    await expect.poll(() => savedSmartSearch).toEqual([true]);
+    await expect
+      .poll(() => server.savedSearches.map((search) => search.smartSearch))
+      .toEqual([true]);
 
+    await authenticatedPage.evaluate(() => localStorage.removeItem("chill.user-settings.v1"));
+    const settingsRead = authenticatedPage.waitForResponse(
+      "**/chill.v4.UserService/GetUserSettings",
+    );
     await authenticatedPage.reload();
+    await settingsRead;
     await expect(smartSearch).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
 
     await smartSearch.click();
-    await expect.poll(() => savedSmartSearch).toEqual([true, false]);
+    await expect
+      .poll(() => server.savedSearches.map((search) => search.smartSearch))
+      .toEqual([true, false]);
   });
+
+  test("an unrelated settings change keeps smart search enabled from another tab", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(baseSettingsMethods());
+    const server = await routeSmartSearchServer(authenticatedPage, { smartSearch: false });
+
+    await authenticatedPage.goto("/settings");
+    const smartSearch = settingsPage(authenticatedPage).getByRole("checkbox", {
+      name: "Smart search (beta)",
+    });
+    await expect(smartSearch).toHaveAttribute("aria-checked", "false", { timeout: 5000 });
+    server.smartSearch = true;
+
+    await settingsPage(authenticatedPage)
+      .getByRole("checkbox", { name: "Try to filter out nasty stuff" })
+      .click();
+
+    await expect.poll(() => server.savedSearches.length).toBe(1);
+    expect(server.savedSearches[0]).not.toHaveProperty("smartSearch");
+    expect(server.smartSearch).toBe(true);
+    await expect(smartSearch).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("smart search stays on when a save response leaves it out", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(baseSettingsMethods());
+    const server = await routeSmartSearchServer(authenticatedPage, {
+      smartSearch: true,
+      saveResponseOmitsSmartSearch: true,
+    });
+
+    await authenticatedPage.goto("/settings");
+    const smartSearch = settingsPage(authenticatedPage).getByRole("checkbox", {
+      name: "Smart search (beta)",
+    });
+    await expect(smartSearch).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
+
+    await settingsPage(authenticatedPage)
+      .getByRole("checkbox", { name: "Hide results with no peers" })
+      .click();
+
+    await expect.poll(() => server.savedSearches.length).toBe(1);
+    await expect(
+      settingsPage(authenticatedPage).getByRole("checkbox", { name: "Hide results with no peers" }),
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(smartSearch).toHaveAttribute("aria-checked", "true");
+  });
+
+  const smartSearchResultCases = [
+    { displayBehavior: "FASTEST", indexerIds: ["yts"] },
+    { displayBehavior: "FASTEST", indexerIds: ["yts", "rarbg", "slow"] },
+    { displayBehavior: "ALL", indexerIds: ["yts"] },
+  ] as const;
+
+  for (const { displayBehavior, indexerIds } of smartSearchResultCases) {
+    test(`results follow the smart search setting once it saves (${displayBehavior}, ${indexerIds.join("+")})`, async ({
+      authenticatedPage,
+      mockRpc,
+    }) => {
+      await mockRpc(
+        baseSettingsMethods({
+          GetIndexers: indexersResponse(indexerIds.map((id) => indexer({ id, name: id }))),
+        }),
+      );
+      const server = await routeSmartSearchServer(authenticatedPage, { smartSearch: false });
+      server.settings = userSettings({
+        searchResultDisplayBehavior: SearchResultDisplayBehavior[displayBehavior],
+      }) as Record<string, unknown>;
+      await authenticatedPage.route("**/chill.v4.UserService/Search", async (route) => {
+        const body = route.request().postDataJSON() as { indexerId?: string; query?: string };
+        if (body.indexerId === "slow") return;
+        const mode = server.smartSearch ? "S01 1080p" : "Season 1 Pack";
+        const title = `Breaking Bad ${mode} from ${body.indexerId}`;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            searchResponse(body.query ?? "", [
+              searchResult({ id: title, title, indexer: body.indexerId, source: body.indexerId }),
+            ]),
+          ),
+        });
+      });
+
+      await authenticatedPage.goto("/search?q=breaking%20bad%20season%201");
+      await expect(
+        authenticatedPage.getByText("Breaking Bad Season 1 Pack from yts"),
+      ).toBeVisible();
+
+      await authenticatedPage.getByRole("button", { name: "settings" }).click();
+      const panel = settingsPage(authenticatedPage);
+      await panel.getByRole("checkbox", { name: "Smart search (beta)" }).click();
+      await expect.poll(() => server.smartSearch).toBe(true);
+      await panel.getByRole("button", { name: "Close settings" }).click();
+
+      await expect(authenticatedPage.getByText("Breaking Bad S01 1080p from yts")).toBeVisible();
+      await expect(authenticatedPage.getByText(/Season 1 Pack/)).toHaveCount(0);
+    });
+  }
 
   test("failed settings saves refetch the server value", async ({ authenticatedPage, mockRpc }) => {
     const settingsState = userSettings({ filterNastyResults: true });

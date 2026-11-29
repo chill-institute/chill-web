@@ -1,6 +1,9 @@
-import { create, equals } from "@bufbuild/protobuf";
+import { clearField, clone, create, equals } from "@bufbuild/protobuf";
 import type { MutationOptions, QueryClient } from "@tanstack/react-query";
-import { UserSettingsSchema } from "@chill-institute/contracts/chill/v4/api_pb";
+import {
+  SearchSettingsSchema,
+  UserSettingsSchema,
+} from "@chill-institute/contracts/chill/v4/api_pb";
 
 import type { ChillApi } from "@/api/api";
 import type { UserSettings } from "@/lib/types";
@@ -75,13 +78,36 @@ async function settingsForSave({
   return hasCompleteSettingsDomains(next) ? next : mergeSettingsDomains(serverSettings, next);
 }
 
+function withSmartSearch(settings: UserSettings, smartSearch: boolean) {
+  const next = clone(UserSettingsSchema, settings);
+  next.search ??= create(SearchSettingsSchema);
+  next.search.smartSearch = smartSearch;
+  return next;
+}
+
+function updateSetsSmartSearch(settings: UserSettings, update: SettingsUpdate) {
+  if (typeof update !== "function") return true;
+  const fromEnabled = update(withSmartSearch(settings, true)).search?.smartSearch;
+  const fromDisabled = update(withSmartSearch(settings, false)).search?.smartSearch;
+  return fromEnabled === fromDisabled;
+}
+
+function withoutSmartSearch(settings: UserSettings) {
+  const next = clone(UserSettingsSchema, settings);
+  if (next.search) clearField(next.search, SearchSettingsSchema.field.smartSearch);
+  return next;
+}
+
 async function saveSettings({
   api,
   queryClient,
   update,
 }: Pick<SaveSettingsOptions, "api" | "queryClient" | "update">) {
   const settings = await settingsForSave({ api, queryClient, update });
-  return api.saveUserSettings(settings);
+  const outgoing = updateSetsSmartSearch(settings, update)
+    ? settings
+    : withoutSmartSearch(settings);
+  return api.saveUserSettings(outgoing, settings);
 }
 
 export async function prepareSettingsSave({
@@ -177,6 +203,10 @@ export function executeUserSettingsMutation({
     .getMutationCache()
     .build(options.queryClient, userSettingsMutationOptions(options));
   return mutation.execute(update);
+}
+
+export function smartSearchChanged(previous: UserSettings | undefined, saved: UserSettings) {
+  return (previous?.search?.smartSearch ?? false) !== (saved.search?.smartSearch ?? false);
 }
 
 export function downloadFolderChanged(previous: UserSettings | undefined, saved: UserSettings) {

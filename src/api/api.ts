@@ -211,7 +211,10 @@ export function createApi({
       return applySettingsDefaults(response);
     },
 
-    saveUserSettings: async (settings: UserSettings): Promise<UserSettings> => {
+    saveUserSettings: async (
+      settings: UserSettings,
+      fallback: UserSettings = settings,
+    ): Promise<UserSettings> => {
       const response = await call(
         "Save settings request",
         (s, requestHeaders) =>
@@ -219,7 +222,7 @@ export function createApi({
         undefined,
         SETTINGS_TIMEOUT_MS,
       );
-      const withDefaults = withSaveUserSettingsResponseDefaults({ fallback: settings, response });
+      const withDefaults = withSaveUserSettingsResponseDefaults({ fallback, response });
       return normalizeSettings ? normalizeSettings(withDefaults) : withDefaults;
     },
 
