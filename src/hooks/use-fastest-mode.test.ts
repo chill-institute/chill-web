@@ -178,6 +178,20 @@ describe("deriveFastestModel", () => {
     expect(model).toEqual({ snapshot: null, state: { query: "thor", tag: "all" } });
   });
 
+  it("drops a preview snapshot when every indexer restarts the same search", () => {
+    const model = deriveFastestModel({
+      enabled: true,
+      generation: 0,
+      intent: { tag: "auto" },
+      query: "thor",
+      search: { ...emptySearch, totalCount: 3, pendingCount: 3, hasPending: true },
+      sourceKey,
+      snapshot: { query: "thor", results: ["from-previous-mode"], sourceKey },
+    });
+
+    expect(model).toEqual({ snapshot: null, state: { query: "thor", tag: "loading" } });
+  });
+
   it("moves from preview to all when the user asks for all results", () => {
     expect(
       deriveFastestModel({
