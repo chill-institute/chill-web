@@ -1,7 +1,10 @@
+import { create } from "@bufbuild/protobuf";
 import {
   BingeMediaType,
   MoviesSource,
+  SearchSettingsSchema,
   TVShowsSource,
+  UserSettingsSchema,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
@@ -315,5 +318,60 @@ describe("createApi request metadata", () => {
       },
     });
     await expect(mappingApi.getUserSettings()).rejects.toBe(cause);
+  });
+});
+
+describe("createApi settings saves", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubSettingsServer({
+    saveResponse,
+    stored,
+  }: {
+    saveResponse: Record<string, unknown>;
+    stored: Record<string, unknown>;
+  }) {
+    const methods: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = new Request(input, init).url.split("/").at(-1) ?? "";
+      methods.push(method);
+      const body = method === "SaveUserSettings" ? saveResponse : stored;
+      return new Response(JSON.stringify(body), {
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    return methods;
+  }
+
+  const savedWithoutSmartSearch = create(UserSettingsSchema, {
+    search: create(SearchSettingsSchema, { filterNastyResults: true }),
+  });
+
+  it("reads the stored smart search value when neither the save nor its response sets it", async () => {
+    const methods = stubSettingsServer({
+      saveResponse: { search: { filterNastyResults: true } },
+      stored: { search: { filterNastyResults: true, smartSearch: true } },
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+
+    const saved = await api.saveUserSettings(savedWithoutSmartSearch);
+
+    expect(saved.search?.smartSearch).toBe(true);
+    expect(methods).toEqual(["SaveUserSettings", "GetUserSettings"]);
+  });
+
+  it("takes smart search from the save response when it sets the value", async () => {
+    const methods = stubSettingsServer({
+      saveResponse: { search: { filterNastyResults: true, smartSearch: false } },
+      stored: { search: { filterNastyResults: true, smartSearch: true } },
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+
+    const saved = await api.saveUserSettings(savedWithoutSmartSearch);
+
+    expect(saved.search?.smartSearch).toBe(false);
+    expect(methods).toEqual(["SaveUserSettings"]);
   });
 });

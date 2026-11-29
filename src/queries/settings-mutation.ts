@@ -8,6 +8,7 @@ import {
 import type { ChillApi } from "@/api/api";
 import type { UserSettings } from "@/lib/types";
 import { USER_SETTINGS_QUERY_KEY } from "@/queries/keys";
+import { startSearchGeneration } from "@/queries/search-generation";
 
 const USER_SETTINGS_MUTATION_SCOPE = { id: "user-settings" } as const;
 export const USER_SETTINGS_MUTATION_KEY = ["user-settings"] as const;
@@ -20,6 +21,22 @@ export type SettingsSaveContext = {
 
 export type SettingsUpdate = UserSettings | ((settings: UserSettings) => UserSettings);
 
+type SmartSearchWrite = { smartSearchWrite: SettingsUpdate };
+
+export type SettingsSave = SettingsUpdate | SmartSearchWrite;
+
+export function writeSmartSearch(update: SettingsUpdate): SmartSearchWrite {
+  return { smartSearchWrite: update };
+}
+
+function isSmartSearchWrite(save: SettingsSave): save is SmartSearchWrite {
+  return typeof save === "object" && "smartSearchWrite" in save;
+}
+
+function updateOf(save: SettingsSave) {
+  return isSmartSearchWrite(save) ? save.smartSearchWrite : save;
+}
+
 type SettingsCacheOptions = {
   queryClient: QueryClient;
   writeCachedSettings: (settings: UserSettings) => void;
@@ -29,7 +46,7 @@ type SettingsApi = Pick<ChillApi, "getUserSettings" | "saveUserSettings">;
 
 type SaveSettingsOptions = SettingsCacheOptions & {
   api: SettingsApi;
-  update: SettingsUpdate;
+  update: SettingsSave;
 };
 
 type UserSettingsMutationOptions = SettingsCacheOptions & {
@@ -66,7 +83,7 @@ async function settingsForSave({
   api,
   queryClient,
   update,
-}: Pick<SaveSettingsOptions, "api" | "queryClient" | "update">) {
+}: Pick<SaveSettingsOptions, "api" | "queryClient"> & { update: SettingsUpdate }) {
   const current = queryClient.getQueryData<UserSettings>(USER_SETTINGS_QUERY_KEY);
   if (current && hasCompleteSettingsDomains(current)) {
     const next = stagedSettingsForSave(current, update);
@@ -76,20 +93,6 @@ async function settingsForSave({
   const serverSettings = await api.getUserSettings();
   const next = applySettingsUpdate(serverSettings, update);
   return hasCompleteSettingsDomains(next) ? next : mergeSettingsDomains(serverSettings, next);
-}
-
-function withSmartSearch(settings: UserSettings, smartSearch: boolean) {
-  const next = clone(UserSettingsSchema, settings);
-  next.search ??= create(SearchSettingsSchema);
-  next.search.smartSearch = smartSearch;
-  return next;
-}
-
-function updateSetsSmartSearch(settings: UserSettings, update: SettingsUpdate) {
-  if (typeof update !== "function") return true;
-  const fromEnabled = update(withSmartSearch(settings, true)).search?.smartSearch;
-  const fromDisabled = update(withSmartSearch(settings, false)).search?.smartSearch;
-  return fromEnabled === fromDisabled;
 }
 
 function withoutSmartSearch(settings: UserSettings) {
@@ -103,23 +106,20 @@ async function saveSettings({
   queryClient,
   update,
 }: Pick<SaveSettingsOptions, "api" | "queryClient" | "update">) {
-  const settings = await settingsForSave({ api, queryClient, update });
-  const outgoing = updateSetsSmartSearch(settings, update)
-    ? settings
-    : withoutSmartSearch(settings);
-  return api.saveUserSettings(outgoing, settings);
+  const settings = await settingsForSave({ api, queryClient, update: updateOf(update) });
+  return api.saveUserSettings(isSmartSearchWrite(update) ? settings : withoutSmartSearch(settings));
 }
 
 export async function prepareSettingsSave({
   queryClient,
   update,
 }: Pick<SettingsCacheOptions, "queryClient"> & {
-  update: SettingsUpdate;
+  update: SettingsSave;
 }) {
   await queryClient.cancelQueries({ queryKey: USER_SETTINGS_QUERY_KEY });
   const previousSettings = queryClient.getQueryData<UserSettings>(USER_SETTINGS_QUERY_KEY);
   const stagedSettings = previousSettings
-    ? applySettingsUpdate(previousSettings, update)
+    ? applySettingsUpdate(previousSettings, updateOf(update))
     : undefined;
   if (previousSettings) {
     queryClient.setQueryData(USER_SETTINGS_QUERY_KEY, stagedSettings);
@@ -177,15 +177,18 @@ export function userSettingsMutationOptions({
 }: UserSettingsMutationOptions): MutationOptions<
   UserSettings,
   Error,
-  SettingsUpdate,
+  SettingsSave,
   SettingsSaveContext
 > {
   return {
     mutationKey: USER_SETTINGS_MUTATION_KEY,
     mutationFn: (update) => saveSettings({ api, queryClient, update }),
     onMutate: (update) => prepareSettingsSave({ queryClient, update }),
-    onSuccess: (saved, _update, context) => {
+    onSuccess: (saved, update, context) => {
       cacheSavedSettings({ context, queryClient, settings: saved, writeCachedSettings });
+      if (searchModeChanged(update, context?.previousSettings, saved)) {
+        startSearchGeneration(queryClient);
+      }
       onSaved?.(saved, context);
     },
     onError: (_error, _update, context) => {
@@ -198,15 +201,20 @@ export function userSettingsMutationOptions({
 export function executeUserSettingsMutation({
   update,
   ...options
-}: UserSettingsMutationOptions & { update: SettingsUpdate }) {
+}: UserSettingsMutationOptions & { update: SettingsSave }) {
   const mutation = options.queryClient
     .getMutationCache()
     .build(options.queryClient, userSettingsMutationOptions(options));
   return mutation.execute(update);
 }
 
-export function smartSearchChanged(previous: UserSettings | undefined, saved: UserSettings) {
-  return (previous?.search?.smartSearch ?? false) !== (saved.search?.smartSearch ?? false);
+function searchModeChanged(
+  save: SettingsSave,
+  previous: UserSettings | undefined,
+  saved: UserSettings,
+) {
+  if (previous === undefined) return isSmartSearchWrite(save);
+  return (previous.search?.smartSearch ?? false) !== (saved.search?.smartSearch ?? false);
 }
 
 export function downloadFolderChanged(previous: UserSettings | undefined, saved: UserSettings) {

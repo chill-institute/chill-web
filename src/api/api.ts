@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create, isFieldSet } from "@bufbuild/protobuf";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient, type Interceptor } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
@@ -6,6 +6,7 @@ import {
   BingeMediaType,
   CatalogOriginSchema,
   MoviesSource,
+  SearchSettingsSchema,
   TVShowsSource,
   UserService,
   type CatalogOrigin,
@@ -29,6 +30,7 @@ import {
   type UserIndexer,
   type UserProfile,
   type UserSettings,
+  UserSettingsSchema,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
 import { isAuthFailure } from "./auth-failure";
@@ -39,6 +41,20 @@ import {
   withSaveUserSettingsResponseDefaults,
   withUserSettingsDefaults,
 } from "./settings-defaults";
+
+function setsSmartSearch(settings: UserSettings) {
+  return (
+    settings.search !== undefined &&
+    isFieldSet(settings.search, SearchSettingsSchema.field.smartSearch)
+  );
+}
+
+function withSmartSearch(settings: UserSettings, smartSearch: boolean | undefined) {
+  const next = clone(UserSettingsSchema, settings);
+  next.search ??= create(SearchSettingsSchema);
+  next.search.smartSearch = smartSearch;
+  return next;
+}
 
 export type CatalogOriginInput =
   | { media: "movie"; source: MoviesSource }
@@ -170,6 +186,16 @@ export function createApi({
     return normalizeSettings ? normalizeSettings(withDefaults) : withDefaults;
   }
 
+  async function getUserSettings(signal?: AbortSignal): Promise<UserSettings> {
+    const response = await call(
+      "Settings request",
+      (s, requestHeaders) => userClient.getUserSettings({}, { headers: requestHeaders, signal: s }),
+      signal,
+      SETTINGS_TIMEOUT_MS,
+    );
+    return applySettingsDefaults(response);
+  }
+
   return {
     getUserProfile: (signal?: AbortSignal): Promise<UserProfile> =>
       call(
@@ -200,21 +226,9 @@ export function createApi({
       return response.indexers;
     },
 
-    getUserSettings: async (signal?: AbortSignal): Promise<UserSettings> => {
-      const response = await call(
-        "Settings request",
-        (s, requestHeaders) =>
-          userClient.getUserSettings({}, { headers: requestHeaders, signal: s }),
-        signal,
-        SETTINGS_TIMEOUT_MS,
-      );
-      return applySettingsDefaults(response);
-    },
+    getUserSettings,
 
-    saveUserSettings: async (
-      settings: UserSettings,
-      fallback: UserSettings = settings,
-    ): Promise<UserSettings> => {
+    saveUserSettings: async (settings: UserSettings): Promise<UserSettings> => {
       const response = await call(
         "Save settings request",
         (s, requestHeaders) =>
@@ -222,6 +236,10 @@ export function createApi({
         undefined,
         SETTINGS_TIMEOUT_MS,
       );
+      const fallback =
+        setsSmartSearch(settings) || setsSmartSearch(response)
+          ? settings
+          : withSmartSearch(settings, (await getUserSettings()).search?.smartSearch);
       const withDefaults = withSaveUserSettingsResponseDefaults({ fallback, response });
       return normalizeSettings ? normalizeSettings(withDefaults) : withDefaults;
     },
