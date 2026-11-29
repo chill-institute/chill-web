@@ -76,8 +76,7 @@ export function deriveFastestModel<T>({
     return { snapshot: null, state: { query, tag: "all" } };
   }
 
-  const searchRestarted = search.totalCount > 0 && search.pendingCount === search.totalCount;
-  if (snapshot?.query === query && snapshot.sourceKey === sourceKey && !searchRestarted) {
+  if (snapshot?.query === query && snapshot.sourceKey === sourceKey) {
     return {
       snapshot,
       state: {

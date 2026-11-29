@@ -24,6 +24,7 @@ import {
 import { combineQueries } from "@/queries/combine";
 import { useIndexersQuery } from "@/queries/indexers";
 import { useSearchQueries } from "@/queries/search";
+import { useSearchGeneration } from "@/queries/search-generation";
 import { useSaveSettings, useSettingsQuery } from "@/queries/settings";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
 
@@ -60,15 +61,16 @@ export function SearchPage() {
       (indexer) => indexer.enabled && !disabled.has(indexer.id),
     );
   }, [indexersQuery.data, appSettings?.disabledIndexerIds]);
-  const enabledIndexerKey = useMemo(
-    () => JSON.stringify(enabledIndexers.map((indexer) => indexer.id).sort()),
-    [enabledIndexers],
+  const searchGeneration = useSearchGeneration();
+  const searchSourceKey = useMemo(
+    () => JSON.stringify([searchGeneration, enabledIndexers.map((indexer) => indexer.id).sort()]),
+    [searchGeneration, enabledIndexers],
   );
 
-  const searchState = useSearchQueries(submittedQuery, enabledIndexers);
+  const searchState = useSearchQueries(submittedQuery, enabledIndexers, searchGeneration);
   const behavior = appSettings?.searchResultDisplayBehavior;
   const isFastestMode = behavior === SearchResultDisplayBehavior.FASTEST;
-  const fastestMode = useFastestMode(isFastestMode, submittedQuery, searchState, enabledIndexerKey);
+  const fastestMode = useFastestMode(isFastestMode, submittedQuery, searchState, searchSourceKey);
   const displayedResults = isFastestMode ? fastestMode.results : searchState.results;
 
   const formattedResults = useMemo(

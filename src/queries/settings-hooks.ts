@@ -5,10 +5,8 @@ import { useAuth } from "@/auth/auth";
 import { invalidateDownloadFolder } from "@/auth/queries/download-folder";
 import type { UserSettings } from "@/lib/types";
 import { writeCachedSettings } from "@/queries/settings-cache";
-import { SEARCH_QUERY_KEY } from "@/queries/keys";
 import {
   downloadFolderChanged,
-  smartSearchChanged,
   userSettingsMutationOptions,
   type SettingsSaveContext,
 } from "@/queries/settings-mutation";
@@ -48,9 +46,6 @@ export function useSaveUserSettings(onSaved?: SettingsSavedHandler) {
         onSaved?.({ context, queryClient, saved });
         if (downloadFolderChanged(context?.previousSettings, saved)) {
           void invalidateDownloadFolder(queryClient);
-        }
-        if (smartSearchChanged(context?.previousSettings, saved)) {
-          void queryClient.resetQueries({ queryKey: SEARCH_QUERY_KEY });
         }
       },
     }),

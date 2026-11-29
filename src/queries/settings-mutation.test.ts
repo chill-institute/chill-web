@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, isFieldSet } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -19,8 +19,11 @@ import {
   stagedSettingsForSave,
   USER_SETTINGS_MUTATION_KEY,
   USER_SETTINGS_QUERY_KEY,
+  writeSmartSearch,
+  type SettingsSave,
 } from "./settings-mutation";
-import type { UserSettings } from "@/lib/types";
+import { searchGeneration } from "./search-generation";
+import { applyChillSettingsPatch, type UserSettings } from "@/lib/types";
 
 function settings(folderId: bigint): UserSettings {
   return create(UserSettingsSchema, {
@@ -211,5 +214,98 @@ describe("settings mutation cache helpers", () => {
     expect(downloadFolderChanged(previous, changed)).toBe(true);
     expect(downloadFolderChanged(changed, changed)).toBe(false);
     expect(downloadFolderChanged(previous, missingDownload)).toBe(false);
+  });
+});
+
+function smartSearchSettings(smartSearch: boolean): UserSettings {
+  return create(UserSettingsSchema, {
+    search: create(SearchSettingsSchema, { smartSearch }),
+    catalog: create(CatalogSettingsSchema),
+    download: create(DownloadSettingsSchema),
+  });
+}
+
+async function saveThroughSharedMutation({
+  cached,
+  save,
+  serverResponds,
+}: {
+  cached: UserSettings | undefined;
+  save: SettingsSave;
+  serverResponds: (sent: UserSettings) => UserSettings;
+}) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false } },
+  });
+  if (cached) client.setQueryData(USER_SETTINGS_QUERY_KEY, cached);
+  const sent: UserSettings[] = [];
+  const api = {
+    getUserSettings: vi.fn(async () => smartSearchSettings(false)),
+    saveUserSettings: vi.fn(async (next: UserSettings) => {
+      sent.push(next);
+      return serverResponds(next);
+    }),
+  };
+  await executeUserSettingsMutation({
+    api,
+    queryClient: client,
+    update: save,
+    writeCachedSettings: vi.fn(),
+  });
+  const [request] = sent;
+  return {
+    generation: searchGeneration(client),
+    requestSetsSmartSearch:
+      request?.search !== undefined &&
+      isFieldSet(request.search, SearchSettingsSchema.field.smartSearch),
+    requestSmartSearch: request?.search?.smartSearch,
+  };
+}
+
+describe("smart search writes", () => {
+  it("sends a relative toggle the caller marks as a smart search write", async () => {
+    const result = await saveThroughSharedMutation({
+      cached: smartSearchSettings(false),
+      save: writeSmartSearch((current) =>
+        applyChillSettingsPatch(current, { smartSearch: !current.search?.smartSearch }),
+      ),
+      serverResponds: (sent) => sent,
+    });
+
+    expect(result.requestSetsSmartSearch).toBe(true);
+    expect(result.requestSmartSearch).toBe(true);
+    expect(result.generation).toBe(1);
+  });
+
+  it("leaves smart search out of a save that does not mark it", async () => {
+    const result = await saveThroughSharedMutation({
+      cached: smartSearchSettings(true),
+      save: (current) => applyChillSettingsPatch(current, { filterNastyResults: false }),
+      serverResponds: () => smartSearchSettings(true),
+    });
+
+    expect(result.requestSetsSmartSearch).toBe(false);
+    expect(result.generation).toBe(0);
+  });
+
+  it("starts a new search generation when an imperative save reports another mode", async () => {
+    const result = await saveThroughSharedMutation({
+      cached: smartSearchSettings(false),
+      save: (current) => applyChillSettingsPatch(current, { filterNastyResults: false }),
+      serverResponds: () => smartSearchSettings(true),
+    });
+
+    expect(result.generation).toBe(1);
+  });
+
+  it("starts a new search generation after a smart search write when the prior value was unknown", async () => {
+    const result = await saveThroughSharedMutation({
+      cached: undefined,
+      save: writeSmartSearch((current) => applyChillSettingsPatch(current, { smartSearch: false })),
+      serverResponds: (sent) => sent,
+    });
+
+    expect(result.requestSmartSearch).toBe(false);
+    expect(result.generation).toBe(1);
   });
 });

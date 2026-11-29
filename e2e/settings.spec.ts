@@ -829,7 +829,7 @@ test.describe("settings", () => {
 
   async function routeSmartSearchServer(
     page: Page,
-    initial: { smartSearch: boolean; saveResponseOmitsSmartSearch?: boolean },
+    initial: { smartSearch?: boolean; saveResponseOmitsSmartSearch?: boolean },
   ) {
     const server = {
       settings: userSettings() as Record<string, unknown>,
@@ -860,13 +860,28 @@ test.describe("settings", () => {
       if (body.settings) {
         server.settings = body.settings;
       }
+      const { smartSearch: _omitted, ...sparseSearch } = (server.settings.search ?? {}) as Record<
+        string,
+        unknown
+      >;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(initial.saveResponseOmitsSmartSearch ? server.settings : stored()),
+        body: JSON.stringify(
+          initial.saveResponseOmitsSmartSearch
+            ? { ...server.settings, search: sparseSearch }
+            : stored(),
+        ),
       });
     });
     return server;
+  }
+
+  async function cachedSearchSettings(page: Page) {
+    return page.evaluate(() => {
+      const raw = localStorage.getItem("chill.user-settings.v1");
+      return raw ? (JSON.parse(raw) as { search?: Record<string, unknown> }).search : undefined;
+    });
   }
 
   test("smart search starts off and the toggle saves the user's choice", async ({
@@ -874,7 +889,8 @@ test.describe("settings", () => {
     mockRpc,
   }) => {
     await mockRpc(baseSettingsMethods());
-    const server = await routeSmartSearchServer(authenticatedPage, { smartSearch: false });
+    const server = await routeSmartSearchServer(authenticatedPage, {});
+    await authenticatedPage.addInitScript(() => localStorage.removeItem("chill.user-settings.v1"));
 
     await authenticatedPage.goto("/settings");
     const smartSearch = settingsPage(authenticatedPage).getByRole("checkbox", {
@@ -886,13 +902,11 @@ test.describe("settings", () => {
     await expect
       .poll(() => server.savedSearches.map((search) => search.smartSearch))
       .toEqual([true]);
+    await expect
+      .poll(async () => (await cachedSearchSettings(authenticatedPage))?.smartSearch)
+      .toBe(true);
 
-    await authenticatedPage.evaluate(() => localStorage.removeItem("chill.user-settings.v1"));
-    const settingsRead = authenticatedPage.waitForResponse(
-      "**/chill.v4.UserService/GetUserSettings",
-    );
     await authenticatedPage.reload();
-    await settingsRead;
     await expect(smartSearch).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
 
     await smartSearch.click();
@@ -946,6 +960,10 @@ test.describe("settings", () => {
       .click();
 
     await expect.poll(() => server.savedSearches.length).toBe(1);
+    expect(server.savedSearches[0]).not.toHaveProperty("smartSearch");
+    await expect
+      .poll(() => cachedSearchSettings(authenticatedPage))
+      .toMatchObject({ filterResultsWithNoSeeders: true, smartSearch: true });
     await expect(
       settingsPage(authenticatedPage).getByRole("checkbox", { name: "Hide results with no peers" }),
     ).toHaveAttribute("aria-checked", "true");
@@ -1075,11 +1093,14 @@ test.describe("settings", () => {
         await fulfillPutioProviderUnavailable(route);
         return;
       }
-      settingsState = submittedSettings;
       const submittedSearch =
         typeof submittedSettings === "object" && submittedSettings !== null
           ? Reflect.get(submittedSettings, "search")
           : undefined;
+      settingsState = {
+        ...(submittedSettings as Record<string, unknown>),
+        search: { ...(submittedSearch as Record<string, unknown>), smartSearch: false },
+      };
       lastSavedFilterNasty =
         typeof submittedSearch === "object" && submittedSearch !== null
           ? Reflect.get(submittedSearch, "filterNastyResults")

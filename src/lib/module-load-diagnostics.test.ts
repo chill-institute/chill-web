@@ -46,7 +46,12 @@ describe("moduleLoadDiagnosticTags", () => {
     expect(requests).toEqual([
       [
         goneChunk,
-        expect.objectContaining({ method: "HEAD", cache: "no-store", redirect: "manual" }),
+        {
+          method: "HEAD",
+          cache: "no-store",
+          redirect: "manual",
+          signal: expect.any(AbortSignal),
+        },
       ],
     ]);
   });
@@ -100,14 +105,18 @@ describe("moduleLoadDiagnosticTags", () => {
     expect(probeSignals.map((signal) => signal?.aborted)).toEqual([true]);
   });
 
-  it("probes and looks up the exact chunk URL that failed, query included", async () => {
-    const versionedChunk = `${goneChunk}?v=2`;
-    const lookups: string[] = [];
-    const requests: string[] = [];
+  it.each([
+    ["a version query", `${goneChunk}?v=2`],
+    ["parentheses in the query", `${goneChunk}?build=release(2)`],
+    ["a trailing dot in the query", `${goneChunk}?v=2.`],
+    ["Firefox's message", `${goneChunk}?v=2`, "error loading dynamically imported module"],
+  ])(
+    "probes and looks up the exact chunk URL that failed with %s",
+    async (_case, versionedChunk, prefix = "Failed to fetch dynamically imported module") => {
+      const lookups: string[] = [];
+      const requests: string[] = [];
 
-    await moduleLoadDiagnosticTags(
-      `Failed to fetch dynamically imported module: ${versionedChunk}`,
-      {
+      await moduleLoadDiagnosticTags(`${prefix}: ${versionedChunk}`, {
         origin: appOrigin,
         userAgent: chromeUserAgent,
         caches: {
@@ -120,12 +129,12 @@ describe("moduleLoadDiagnosticTags", () => {
           requests.push(input);
           return { status: 404 };
         },
-      },
-    );
+      });
 
-    expect(lookups).toEqual([versionedChunk]);
-    expect(requests).toEqual([versionedChunk]);
-  });
+      expect(lookups).toEqual([versionedChunk]);
+      expect(requests).toEqual([versionedChunk]);
+    },
+  );
 
   it.each([
     ["another host", "https://cdn.example.net/assets/search-BQyPmpyV.js"],
@@ -139,6 +148,28 @@ describe("moduleLoadDiagnosticTags", () => {
       `Failed to fetch dynamically imported module: ${foreignScript}`,
       { origin: appOrigin, userAgent: chromeUserAgent, caches: { match }, fetch },
     );
+
+    expect(tags).toMatchObject({ module_chunk_cached: "unknown", module_chunk_status: "unknown" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(match).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a URL inside other text", `Could not load (${goneChunk}) during startup`],
+    [
+      "a URL followed by more text",
+      `Failed to fetch dynamically imported module: ${goneChunk} (retry)`,
+    ],
+  ])("makes no request when the message has %s", async (_case, message) => {
+    const fetch = vi.fn();
+    const match = vi.fn();
+
+    const tags = await moduleLoadDiagnosticTags(message, {
+      origin: appOrigin,
+      userAgent: chromeUserAgent,
+      caches: { match },
+      fetch,
+    });
 
     expect(tags).toMatchObject({ module_chunk_cached: "unknown", module_chunk_status: "unknown" });
     expect(fetch).not.toHaveBeenCalled();

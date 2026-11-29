@@ -7,13 +7,17 @@ import { searchResultKey } from "@/lib/search";
 import type { SearchResult, UserIndexer } from "@/lib/types";
 import { SEARCH_QUERY_KEY } from "@/queries/keys";
 
-export function useSearchQueries(query: string, enabledIndexers: UserIndexer[]) {
+export function useSearchQueries(
+  query: string,
+  enabledIndexers: UserIndexer[],
+  generation: number,
+) {
   const api = useApi();
   const auth = useAuth();
 
   return useQueries({
     queries: enabledIndexers.map((indexer) => ({
-      queryKey: [...SEARCH_QUERY_KEY, query, indexer.id],
+      queryKey: [...SEARCH_QUERY_KEY, generation, query, indexer.id],
       queryFn: ({ signal }: { signal: AbortSignal }) => api.search(query, indexer.id, signal),
       enabled: auth.isAuthenticated && query.length > 0,
     })),

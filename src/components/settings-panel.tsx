@@ -6,6 +6,7 @@ import { UserSettingsSchema } from "@chill-institute/contracts/chill/v4/api_pb";
 import { useAuth } from "@/auth/auth";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { useSettingsQuery, useSaveSettings } from "@/queries/settings";
+import { writeSmartSearch } from "@/queries/settings-mutation";
 import { useDownloadFolderQuery } from "@/auth/queries/download-folder";
 import { useIndexersQuery } from "@/queries/indexers";
 import { useProfileQuery } from "@/auth/queries/profile";
@@ -21,7 +22,7 @@ import { SearchSettingsSection } from "./settings-panel/search-settings-section"
 import { SettingsFooter } from "./settings-panel/settings-footer";
 import { SettingsTwoColumnGrid } from "./settings-panel/settings-two-column-grid";
 import { ThemeSection } from "./settings-panel/theme-section";
-import type { ChillSettings } from "@/lib/types";
+import type { ChillSettings, UserSettings } from "@/lib/types";
 
 export function SettingsPanel() {
   const auth = useAuth();
@@ -41,12 +42,13 @@ export function SettingsPanel() {
 
   const persistPatch = (patch: Partial<ChillSettings>) => {
     if (!configQuery.data) return;
-    saveMutation.mutate((settings) => applyChillSettingsPatch(settings, patch));
+    const update = (settings: UserSettings) => applyChillSettingsPatch(settings, patch);
+    saveMutation.mutate(patch.smartSearch === undefined ? update : writeSmartSearch(update));
   };
 
   const resetSettings = () => {
     if (!configQuery.data) return;
-    saveMutation.mutate(resetChillSettings);
+    saveMutation.mutate(writeSmartSearch(resetChillSettings));
   };
 
   if (!auth.isAuthenticated) {
