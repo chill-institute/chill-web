@@ -107,13 +107,17 @@ async function addModuleLoadDiagnostics(
     hint.originalException instanceof Error
       ? hint.originalException.message
       : (event.exception?.values?.[0]?.value ?? "");
-  return {
-    ...event,
-    tags: {
-      ...tags,
-      ...(await moduleLoadDiagnosticTags(message, browserModuleLoadEnvironment())),
-    },
-  };
+  try {
+    return {
+      ...event,
+      tags: {
+        ...tags,
+        ...(await moduleLoadDiagnosticTags(message, browserModuleLoadEnvironment())),
+      },
+    };
+  } catch {
+    return event;
+  }
 }
 
 function exceptionValues(event: ErrorEvent) {

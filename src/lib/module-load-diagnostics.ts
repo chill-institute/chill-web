@@ -7,15 +7,25 @@ type CacheLookup = {
   match(request: string): Promise<unknown>;
 };
 
+type ChunkProbeResponse = { status: number; type?: string };
+
 type ModuleLoadEnvironment = {
+  origin: string;
   userAgent: string;
   serviceWorker?: ServiceWorkerState;
   caches?: CacheLookup;
-  fetch: (input: string, init: RequestInit) => Promise<{ status: number }>;
+  fetch: (input: string, init: RequestInit) => Promise<ChunkProbeResponse>;
 };
 
+type Capability<T> =
+  | { state: "available"; value: T }
+  | { state: "unsupported" }
+  | { state: "unknown" };
+
 const diagnosticTimeoutMs = 2000;
-const chunkUrlPattern = /https?:\/\/\S+?\.m?js\b/;
+const scriptUrlPattern = /https?:\/\/[^\s"'<>()]+/;
+const trailingPunctuation = /[.,;:]+$/;
+const appChunkPath = /^\/assets\/.+\.m?js$/;
 
 function browserEngine(userAgent: string) {
   if (/iPhone|iPad|iPod|CriOS|FxiOS|EdgiOS/.test(userAgent)) return "webkit";
@@ -25,48 +35,92 @@ function browserEngine(userAgent: string) {
   return "other";
 }
 
-function failedChunkUrl(message: string) {
-  return chunkUrlPattern.exec(message)?.[0];
+function capability<T>(read: () => T | undefined): Capability<T> {
+  try {
+    const value = read();
+    return value === undefined ? { state: "unsupported" } : { state: "available", value };
+  } catch {
+    return { state: "unknown" };
+  }
 }
 
-function withinBudget<T>(work: Promise<T>, fallback: T) {
+function parsedUrl(candidate: string) {
+  try {
+    return new URL(candidate);
+  } catch {
+    return undefined;
+  }
+}
+
+function appChunkUrl(message: string, origin: string) {
+  const candidate = scriptUrlPattern.exec(message)?.[0].replace(trailingPunctuation, "");
+  const url = candidate ? parsedUrl(candidate) : undefined;
+  return url && url.origin === origin && appChunkPath.test(url.pathname) ? url.href : undefined;
+}
+
+function withinBudget<T>(work: (signal: AbortSignal) => Promise<T>, fallback: T) {
+  const controller = new AbortController();
+  let deadline: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
-    work.catch(() => fallback),
-    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), diagnosticTimeoutMs)),
-  ]);
+    work(controller.signal).catch(() => fallback),
+    new Promise<T>((resolve) => {
+      deadline = setTimeout(() => {
+        controller.abort();
+        resolve(fallback);
+      }, diagnosticTimeoutMs);
+    }),
+  ]).finally(() => clearTimeout(deadline));
 }
 
-async function waitingUpdate(serviceWorker: ServiceWorkerState | undefined) {
-  if (!serviceWorker) return "unsupported";
-  const registration = await serviceWorker.getRegistration();
+function workerControlled(serviceWorker: Capability<ServiceWorkerState>) {
+  if (serviceWorker.state !== "available") return serviceWorker.state;
+  try {
+    return String(Boolean(serviceWorker.value.controller));
+  } catch {
+    return "unknown";
+  }
+}
+
+async function waitingUpdate(serviceWorker: Capability<ServiceWorkerState>) {
+  if (serviceWorker.state !== "available") return serviceWorker.state;
+  const registration = await serviceWorker.value.getRegistration();
   if (!registration) return "unregistered";
   return registration.waiting ? "true" : "false";
 }
 
-async function chunkCached(cacheStorage: CacheLookup | undefined, chunkUrl: string | undefined) {
-  if (!cacheStorage || !chunkUrl) return "unknown";
-  return (await cacheStorage.match(chunkUrl)) ? "true" : "false";
+async function chunkCached(cacheStorage: Capability<CacheLookup>, chunkUrl: string | undefined) {
+  if (cacheStorage.state !== "available" || !chunkUrl) return "unknown";
+  return (await cacheStorage.value.match(chunkUrl)) ? "true" : "false";
 }
 
-async function chunkStatus(environment: ModuleLoadEnvironment, chunkUrl: string | undefined) {
+async function chunkStatus(
+  environment: ModuleLoadEnvironment,
+  chunkUrl: string | undefined,
+  signal: AbortSignal,
+) {
   if (!chunkUrl) return "unknown";
-  const response = await environment.fetch(chunkUrl, { method: "HEAD", cache: "no-store" });
-  return String(response.status);
+  const response = await environment.fetch(chunkUrl, {
+    method: "HEAD",
+    cache: "no-store",
+    redirect: "manual",
+    signal,
+  });
+  return response.type === "opaqueredirect" ? "redirect" : String(response.status);
 }
 
 async function moduleLoadDiagnosticTags(message: string, environment: ModuleLoadEnvironment) {
-  const chunkUrl = failedChunkUrl(message);
+  const chunkUrl = appChunkUrl(message, environment.origin);
+  const serviceWorker = capability(() => environment.serviceWorker);
+  const cacheStorage = capability(() => environment.caches);
   const [updateWaiting, cached, status] = await Promise.all([
-    withinBudget(waitingUpdate(environment.serviceWorker), "unknown"),
-    withinBudget(chunkCached(environment.caches, chunkUrl), "unknown"),
-    withinBudget(chunkStatus(environment, chunkUrl), "error"),
+    withinBudget(() => waitingUpdate(serviceWorker), "unknown"),
+    withinBudget(() => chunkCached(cacheStorage, chunkUrl), "unknown"),
+    withinBudget((signal) => chunkStatus(environment, chunkUrl, signal), "error"),
   ]);
 
   return {
     browser_engine: browserEngine(environment.userAgent),
-    sw_controlled: environment.serviceWorker
-      ? String(Boolean(environment.serviceWorker.controller))
-      : "unsupported",
+    sw_controlled: workerControlled(serviceWorker),
     sw_update_waiting: updateWaiting,
     module_chunk_cached: cached,
     module_chunk_status: status,
@@ -75,9 +129,14 @@ async function moduleLoadDiagnosticTags(message: string, environment: ModuleLoad
 
 function browserModuleLoadEnvironment(): ModuleLoadEnvironment {
   return {
+    origin: location.origin,
     userAgent: navigator.userAgent,
-    serviceWorker: "serviceWorker" in navigator ? navigator.serviceWorker : undefined,
-    caches: typeof caches === "undefined" ? undefined : caches,
+    get serviceWorker() {
+      return "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
+    },
+    get caches() {
+      return typeof caches === "undefined" ? undefined : caches;
+    },
     fetch: (input, init) => fetch(input, init),
   };
 }
