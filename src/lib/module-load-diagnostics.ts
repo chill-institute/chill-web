@@ -23,8 +23,8 @@ type Capability<T> =
   | { state: "unknown" };
 
 const diagnosticTimeoutMs = 2000;
-const scriptUrlPattern = /https?:\/\/[^\s"'<>()]+/;
-const trailingPunctuation = /[.,;:]+$/;
+const failedModuleMessage =
+  /^(?:Failed to fetch dynamically imported module|error loading dynamically imported module): (\S+)$/;
 const appChunkPath = /^\/assets\/.+\.m?js$/;
 
 function browserEngine(userAgent: string) {
@@ -53,7 +53,7 @@ function parsedUrl(candidate: string) {
 }
 
 function appChunkUrl(message: string, origin: string) {
-  const candidate = scriptUrlPattern.exec(message)?.[0].replace(trailingPunctuation, "");
+  const candidate = failedModuleMessage.exec(message.trim())?.[1];
   const url = candidate ? parsedUrl(candidate) : undefined;
   return url && url.origin === origin && appChunkPath.test(url.pathname) ? url.href : undefined;
 }
