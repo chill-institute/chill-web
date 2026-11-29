@@ -835,6 +835,7 @@ test.describe("settings", () => {
       settings: userSettings() as Record<string, unknown>,
       smartSearch: initial.smartSearch,
       savedSearches: [] as NonNullable<RequestSettingsPayload["search"]>[],
+      readsFail: false,
     };
     const stored = () => ({
       ...server.settings,
@@ -844,6 +845,14 @@ test.describe("settings", () => {
       },
     });
     await page.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
+      if (server.readsFail) {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "unavailable", message: "settings unavailable" }),
+        });
+        return;
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -939,7 +948,7 @@ test.describe("settings", () => {
     await expect(smartSearch).toHaveAttribute("aria-checked", "true");
   });
 
-  test("smart search stays on when a save response leaves it out", async ({
+  test("smart search stays on when a save response leaves it out and settings reads fail", async ({
     authenticatedPage,
     mockRpc,
   }) => {
@@ -954,6 +963,7 @@ test.describe("settings", () => {
       name: "Smart search (beta)",
     });
     await expect(smartSearch).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
+    server.readsFail = true;
 
     await settingsPage(authenticatedPage)
       .getByRole("checkbox", { name: "Hide results with no peers" })

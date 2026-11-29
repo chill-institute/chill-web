@@ -309,3 +309,51 @@ describe("smart search writes", () => {
     expect(result.generation).toBe(1);
   });
 });
+
+describe("confirmed smart search", () => {
+  it("passes the last server-confirmed value, never a staged write, to each queued save", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { gcTime: Infinity, retry: false } },
+    });
+    client.setQueryData(USER_SETTINGS_QUERY_KEY, smartSearchSettings(false));
+    let releaseFirstSave!: () => void;
+    const firstSaveGate = new Promise<void>((resolve) => {
+      releaseFirstSave = resolve;
+    });
+    const confirmedPerSave: (boolean | undefined)[] = [];
+    const api = {
+      getUserSettings: vi.fn(async () => smartSearchSettings(false)),
+      saveUserSettings: vi.fn(async (next: UserSettings, confirmedSmartSearch?: boolean) => {
+        confirmedPerSave.push(confirmedSmartSearch);
+        if (confirmedPerSave.length === 1) {
+          await firstSaveGate;
+          throw new Error("save failed");
+        }
+        return next;
+      }),
+    };
+    const save = (update: SettingsSave) =>
+      executeUserSettingsMutation({
+        api,
+        queryClient: client,
+        update,
+        writeCachedSettings: vi.fn(),
+      });
+
+    const failedWrite = save(
+      writeSmartSearch((current) => applyChillSettingsPatch(current, { smartSearch: true })),
+    );
+    await vi.waitFor(() => expect(api.saveUserSettings).toHaveBeenCalledTimes(1));
+    const queued = save((current) =>
+      applyChillSettingsPatch(current, { filterNastyResults: false }),
+    );
+    await vi.waitFor(() =>
+      expect(client.isMutating({ mutationKey: USER_SETTINGS_MUTATION_KEY })).toBe(2),
+    );
+    releaseFirstSave();
+    await expect(failedWrite).rejects.toThrow("save failed");
+    await queued;
+
+    expect(confirmedPerSave).toEqual([false, false]);
+  });
+});

@@ -349,17 +349,36 @@ describe("createApi settings saves", () => {
     search: create(SearchSettingsSchema, { filterNastyResults: true }),
   });
 
-  it("reads the stored smart search value when neither the save nor its response sets it", async () => {
+  it("keeps the confirmed smart search value when the save response leaves it out", async () => {
+    const methods = stubSettingsServer({
+      saveResponse: { search: { filterNastyResults: true } },
+      stored: { search: { filterNastyResults: true, smartSearch: false } },
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+
+    const saved = await api.saveUserSettings(savedWithoutSmartSearch, true);
+
+    expect(saved.search?.smartSearch).toBe(true);
+    expect(saved.search?.filterNastyResults).toBe(true);
+    expect(methods).toEqual(["SaveUserSettings"]);
+  });
+
+  it("does not certify an unconfirmed smart search write the response leaves out", async () => {
     const methods = stubSettingsServer({
       saveResponse: { search: { filterNastyResults: true } },
       stored: { search: { filterNastyResults: true, smartSearch: true } },
     });
     const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+    const smartSearchWrite = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { filterNastyResults: true, smartSearch: true }),
+    });
 
-    const saved = await api.saveUserSettings(savedWithoutSmartSearch);
+    const confirmedOff = await api.saveUserSettings(smartSearchWrite, false);
+    const neverConfirmed = await api.saveUserSettings(smartSearchWrite);
 
-    expect(saved.search?.smartSearch).toBe(true);
-    expect(methods).toEqual(["SaveUserSettings", "GetUserSettings"]);
+    expect(confirmedOff.search?.smartSearch).toBe(false);
+    expect(neverConfirmed.search?.smartSearch).toBe(false);
+    expect(methods).toEqual(["SaveUserSettings", "SaveUserSettings"]);
   });
 
   it("takes smart search from the save response when it sets the value", async () => {

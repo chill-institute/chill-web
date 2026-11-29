@@ -1,4 +1,4 @@
-import { clone, create, isFieldSet } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient, type Interceptor } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
@@ -41,13 +41,6 @@ import {
   withSaveUserSettingsResponseDefaults,
   withUserSettingsDefaults,
 } from "./settings-defaults";
-
-function setsSmartSearch(settings: UserSettings) {
-  return (
-    settings.search !== undefined &&
-    isFieldSet(settings.search, SearchSettingsSchema.field.smartSearch)
-  );
-}
 
 function withSmartSearch(settings: UserSettings, smartSearch: boolean | undefined) {
   const next = clone(UserSettingsSchema, settings);
@@ -228,7 +221,10 @@ export function createApi({
 
     getUserSettings,
 
-    saveUserSettings: async (settings: UserSettings): Promise<UserSettings> => {
+    saveUserSettings: async (
+      settings: UserSettings,
+      confirmedSmartSearch?: boolean,
+    ): Promise<UserSettings> => {
       const response = await call(
         "Save settings request",
         (s, requestHeaders) =>
@@ -236,10 +232,7 @@ export function createApi({
         undefined,
         SETTINGS_TIMEOUT_MS,
       );
-      const fallback =
-        setsSmartSearch(settings) || setsSmartSearch(response)
-          ? settings
-          : withSmartSearch(settings, (await getUserSettings()).search?.smartSearch);
+      const fallback = withSmartSearch(settings, confirmedSmartSearch);
       const withDefaults = withSaveUserSettingsResponseDefaults({ fallback, response });
       return normalizeSettings ? normalizeSettings(withDefaults) : withDefaults;
     },
