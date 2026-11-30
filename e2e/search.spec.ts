@@ -149,7 +149,14 @@ test.describe("search page", () => {
   }) => {
     // The engine identifies a release by its magnet hash, so two indexers can return
     // the same id with different links. Rendering must not collapse or duplicate rows.
-    await mockRpc(defaultMethods({ AddTransfer: { status: "OK" } }));
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({
+          searchResultDisplayBehavior: SearchResultDisplayBehavior.ALL,
+        }),
+        AddTransfer: { status: "OK" },
+      }),
+    );
     await authenticatedPage.route("**/chill.v4.UserService/Search", async (route) => {
       const body = route.request().postDataJSON();
       const indexerId = typeof body?.indexerId === "string" ? body.indexerId : "yts";
@@ -172,10 +179,16 @@ test.describe("search page", () => {
 
     await authenticatedPage.goto("/search?q=ubuntu");
     const rows = authenticatedPage.locator("table tbody tr");
+    const rowsFrom = (source: string) =>
+      rows.filter({ has: authenticatedPage.getByRole("cell", { name: source, exact: true }) });
+    await expect(rowsFrom("YTS")).toHaveCount(4);
+    await expect(rowsFrom("RARBG")).toHaveCount(4);
     await expect(rows).toHaveCount(8);
 
     const quickFilters = authenticatedPage.getByRole("group", { name: "Quick filters" });
     await quickFilters.getByRole("checkbox", { name: "1080p" }).click();
+    await expect(rowsFrom("YTS")).toHaveCount(2);
+    await expect(rowsFrom("RARBG")).toHaveCount(2);
     await expect(rows).toHaveCount(4);
     await quickFilters.getByRole("checkbox", { name: "1080p" }).click();
     await expect(rows).toHaveCount(8);
