@@ -257,7 +257,7 @@ importers:
         version: 5.9.2
       valibot:
         specifier: ^1.5.0
-        version: 1.5.0(typescript@7.0.2)
+        version: 1.6.0(typescript@7.0.2)
       vaul:
         specifier: ^1.1.2
         version: 1.1.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -291,7 +291,7 @@ importers:
         version: 6.3.1(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.2)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))
       knip:
         specifier: ^6.47.0
-        version: 6.51.0
+        version: 6.51.1
       sst:
         specifier: ^4.17.2
         version: 4.17.2
@@ -3275,8 +3275,8 @@ packages:
     resolution: {integrity: sha512-DpLKbNU4WylpxJykQujfCcwYWiV/Jhm50Goo0wrVILAv5jOr9d+H+UR3PhSCD2rCCEIg0uc+G+muBTwD54JhDQ==}
     engines: {node: '>= 0.4'}
 
-  globster@1.0.0:
-    resolution: {integrity: sha512-APS1ERVB06jZGI7HCr323vfva/KBXaZSPruNagnawp6UnKyGR823oVCRDAwETTHd7EI73outBLz2WNfUdS15+Q==}
+  globster@1.0.1:
+    resolution: {integrity: sha512-vQKXkjX2W/gG5tm4ONpQTQe/7kDnij4Zb7M+QD7px80jVo9xZLwep2jz3UuYvY18WrsJkzKPGafp1nvwshe/0w==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
   gopd@1.2.0:
@@ -3468,8 +3468,8 @@ packages:
     resolution: {integrity: sha512-p/nXbhSEcu3pZRdkW1OfJhpsVtW1gd4Wa1fnQc9YLiTfAjn0312eMKimbdIQzuZl9aa9xUGaRlP9T/CJE/ditQ==}
     engines: {node: '>=0.10.0'}
 
-  knip@6.51.0:
-    resolution: {integrity: sha512-+19Qmu6w5V2WuTWONNQQ3viybzAQf1Tq/GwvQMCPDGfytNrd8UfNms8P1YpeynticVRp308dCyT3dQ+DpJTX3A==}
+  knip@6.51.1:
+    resolution: {integrity: sha512-708u8ARC50tYA/dwMrLFWwD7LeD/FQOX7uO8p2Ms9pY0xHSUtpinClv5laFTPj9dig1uHOrHKNAexOA6bADl0w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
@@ -4265,8 +4265,8 @@ packages:
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  valibot@1.5.0:
-    resolution: {integrity: sha512-nil6AkP2TChWL43Z5uJ6GTxX01CUA+g8LWUM+N/rB9NBbkUMaUsi9PUNzlUPgoKASgmx9f7eGOYpJ04/fSa6FQ==}
+  valibot@1.6.0:
+    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
     peerDependencies:
       typescript: '>=5'
     peerDependenciesMeta:
@@ -7136,7 +7136,7 @@ snapshots:
       define-properties: 1.2.1
       gopd: 1.2.0
 
-  globster@1.0.0:
+  globster@1.0.1:
     dependencies:
       picomatch: 4.0.7
 
@@ -7316,11 +7316,11 @@ snapshots:
 
   jsonpointer@5.0.1: {}
 
-  knip@6.51.0:
+  knip@6.51.1:
     dependencies:
       formatly: 0.12.3
       get-tsconfig: 4.14.3
-      globster: 1.0.0
+      globster: 1.0.1
       jiti: 2.7.0
       oxc-parser: 0.161.0
       oxc-resolver: 11.24.2
@@ -8204,7 +8204,7 @@ snapshots:
     dependencies:
       react: 19.3.1
 
-  valibot@1.5.0(typescript@7.0.2):
+  valibot@1.6.0(typescript@7.0.2):
     optionalDependencies:
       typescript: 7.0.2
 
