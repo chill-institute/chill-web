@@ -106,9 +106,9 @@ describe("Cloudflare receiver contract", () => {
 });
 
 describe("workflow gate expressions", () => {
-  test("deploy.yml gates deploy-redirects on the validate job", () => {
+  test("deploy.yml gates deploy-app on the validate job", () => {
     const w = readFileSync(join(workflowsDir, "deploy.yml"), "utf8");
-    expect(w.includes("needs.validate.result == 'success'")).toBe(true);
+    expect(w.includes("needs: [workflow-security, validate]")).toBe(true);
   });
 
   test("verify.yml scopes concurrency by merge_group head sha", () => {
@@ -116,11 +116,8 @@ describe("workflow gate expressions", () => {
     expect(w.includes("github.event.merge_group.head_sha")).toBe(true);
   });
 
-  test.each(["_deploy-app.yml", "_deploy-sst-target.yml"])(
-    "%s gates on restore-sst-state outcome",
-    (file: string) => {
-      const w = readFileSync(join(workflowsDir, file), "utf8");
-      expect(w.includes("steps.restore-sst-state.outcome == 'success'")).toBe(true);
-    },
-  );
+  test("_deploy-app.yml gates on restore-sst-state outcome", () => {
+    const w = readFileSync(join(workflowsDir, "_deploy-app.yml"), "utf8");
+    expect(w.includes("steps.restore-sst-state.outcome == 'success'")).toBe(true);
+  });
 });

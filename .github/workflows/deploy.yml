@@ -2,16 +2,7 @@ name: Deploy
 
 on:
   workflow_dispatch:
-    inputs:
-      target:
-        description: Deployment target
-        required: true
-        default: all
-        type: choice
-        options:
-          - all
-          - app
-          - redirects
+
 permissions:
   contents: read
 
@@ -41,7 +32,7 @@ jobs:
 
   deploy-app:
     needs: [workflow-security, validate]
-    if: ${{ needs.workflow-security.result == 'success' && (inputs.target == 'all' || inputs.target == 'app') }}
+    if: ${{ needs.workflow-security.result == 'success' }}
     concurrency:
       group: web-deploy-production
       queue: max
@@ -57,23 +48,3 @@ jobs:
       SST_STATE_AGE_IDENTITY: ${{ secrets.SST_STATE_AGE_IDENTITY }}
       SST_STATE_REPO_TOKEN: ${{ secrets.SST_STATE_REPO_TOKEN }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-
-  deploy-redirects:
-    needs: [workflow-security, validate, deploy-app]
-    if: ${{ always() && needs.workflow-security.result == 'success' && needs.validate.result == 'success' && (inputs.target == 'all' || inputs.target == 'redirects') && (needs.deploy-app.result == 'success' || needs.deploy-app.result == 'skipped') }}
-    concurrency:
-      group: web-deploy-production
-      queue: max
-      cancel-in-progress: false
-    uses: ./.github/workflows/_deploy-sst-target.yml
-    with:
-      environment-name: production
-      environment-url: https://${{ vars.BINGE_PRODUCTION_DOMAIN }}
-      ref: ${{ github.sha }}
-      sst-stage: production
-      sst-state-file: ${{ vars.SST_STATE_FILE_PRODUCTION }}
-      web-deploy-target: redirects
-    secrets:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      SST_STATE_AGE_IDENTITY: ${{ secrets.SST_STATE_AGE_IDENTITY }}
-      SST_STATE_REPO_TOKEN: ${{ secrets.SST_STATE_REPO_TOKEN }}
