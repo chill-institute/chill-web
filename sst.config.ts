@@ -17,7 +17,7 @@ const app = {
 } as const;
 
 const bingeProductionDomain = readEnvironment("BINGE_PRODUCTION_DOMAIN");
-type DeployTarget = "app" | "redirects";
+type DeployTarget = "app";
 type StaticSiteV2Args = {
   domain: {
     name: string;
@@ -51,11 +51,11 @@ declare const sst: {
 };
 function resolveDeployTarget(): DeployTarget {
   const target = process.env.WEB_DEPLOY_TARGET;
-  if (target === "app" || target === "redirects") {
+  if (target === "app") {
     return target;
   }
 
-  throw new Error("WEB_DEPLOY_TARGET must be set to app or redirects");
+  throw new Error("WEB_DEPLOY_TARGET must be set to app");
 }
 
 function requireProductionStage(stage: string) {
@@ -84,13 +84,6 @@ export default $config({
   async run() {
     const target = resolveDeployTarget();
     const stage = requireProductionStage($app.stage);
-
-    if (target === "redirects") {
-      return {
-        target,
-        stage,
-      };
-    }
 
     const site = new sst.cloudflare.StaticSiteV2("Web", {
       path: app.path,
