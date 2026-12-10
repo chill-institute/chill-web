@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
+import { parse } from "yaml";
 
 const workflowsDir = join(__dirname, "../../.github/workflows");
 
@@ -105,10 +106,35 @@ describe("Cloudflare receiver contract", () => {
   });
 });
 
+function deployJob(
+  workflow: unknown,
+  name: string,
+): { needs?: unknown; if?: unknown; "continue-on-error"?: unknown } {
+  if (typeof workflow !== "object" || workflow === null || !("jobs" in workflow)) {
+    throw new Error("deploy.yml has no jobs");
+  }
+  const { jobs } = workflow;
+  if (typeof jobs !== "object" || jobs === null || !(name in jobs)) {
+    throw new Error(`deploy.yml has no ${name} job`);
+  }
+  const job: unknown = Reflect.get(jobs, name);
+  if (typeof job !== "object" || job === null) {
+    throw new Error(`${name} is not a job`);
+  }
+  return job;
+}
+
 describe("workflow gate expressions", () => {
   test("deploy.yml gates deploy-app on the validate job", () => {
-    const w = readFileSync(join(workflowsDir, "deploy.yml"), "utf8");
-    expect(w.includes("needs: [workflow-security, validate]")).toBe(true);
+    const workflow: unknown = parse(readFileSync(join(workflowsDir, "deploy.yml"), "utf8"));
+    const deployApp = deployJob(workflow, "deploy-app");
+    expect(deployJob(workflow, "validate")["continue-on-error"] ?? false).toBe(false);
+    const needs = typeof deployApp.needs === "string" ? [deployApp.needs] : deployApp.needs;
+    expect(needs).toContain("workflow-security");
+    expect(needs).toContain("validate");
+    expect(String(deployApp.if ?? ""), "deploy-app must not use status functions").not.toMatch(
+      /\b(success|always|failure|cancelled)\s*\(/i,
+    );
   });
 
   test("verify.yml scopes concurrency by merge_group head sha", () => {
