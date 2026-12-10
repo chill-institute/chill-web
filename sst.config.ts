@@ -17,28 +17,6 @@ const app = {
 } as const;
 
 const bingeProductionDomain = readEnvironment("BINGE_PRODUCTION_DOMAIN");
-const bingeProductionRedirectDomain = `www.${bingeProductionDomain}`;
-const appProductionRedirectDomain = `www.${app.domain.production.name}`;
-
-const redirectRouteGroups = [
-  {
-    zoneName: app.domain.production.name,
-    domains: [appProductionRedirectDomain],
-    target: app.domain.production.name,
-    resourcePrefix: "ChillRedirect",
-  },
-  {
-    zoneName: bingeProductionDomain,
-    domains: [bingeProductionRedirectDomain],
-    target: bingeProductionDomain,
-    resourcePrefix: "BingeRedirect",
-  },
-] as const;
-
-const redirectTargets = Object.fromEntries(
-  redirectRouteGroups.flatMap((group) => group.domains.map((domain) => [domain, group.target])),
-);
-
 type DeployTarget = "app" | "redirects";
 type StaticSiteV2Args = {
   domain: {
@@ -55,27 +33,6 @@ type StaticSiteV2Args = {
 type StaticSiteWorkerArgs = {
   handler?: string;
 };
-type ZoneLookupResult = {
-  results: Array<{
-    id: string;
-    name: string;
-  }>;
-};
-type WorkersScriptArgs = {
-  accountId: string;
-  compatibilityDate: string;
-  content: string;
-  scriptName: string;
-};
-type WorkersRouteArgs = {
-  pattern: string;
-  script: string;
-  zoneId: string;
-};
-type ResourceOptions = {
-  dependsOn?: readonly unknown[];
-};
-
 declare const $app: { stage: string };
 declare const $config: (config: {
   app(input: { stage: string }): {
@@ -92,18 +49,6 @@ declare const sst: {
     StaticSiteV2: new (name: string, args: StaticSiteV2Args) => { url: unknown };
   };
 };
-declare const cloudflare: {
-  getZones(args: {
-    account: {
-      id: string;
-    };
-    maxItems: number;
-    name: string;
-  }): Promise<ZoneLookupResult>;
-  WorkersScript: new (name: string, args: WorkersScriptArgs) => unknown;
-  WorkersRoute: new (name: string, args: WorkersRouteArgs, opts?: ResourceOptions) => unknown;
-};
-
 function resolveDeployTarget(): DeployTarget {
   const target = process.env.WEB_DEPLOY_TARGET;
   if (target === "app" || target === "redirects") {
@@ -119,79 +64,6 @@ function requireProductionStage(stage: string) {
   }
 
   throw new Error("SST stage must be production");
-}
-
-function resolveAccountId() {
-  const accountId = process.env.CLOUDFLARE_DEFAULT_ACCOUNT_ID?.trim();
-  if (!accountId) {
-    throw new Error("CLOUDFLARE_DEFAULT_ACCOUNT_ID is required for Cloudflare redirects");
-  }
-
-  return accountId;
-}
-
-async function resolveZoneId(accountId: string, name: string) {
-  const zones = await cloudflare.getZones({
-    account: {
-      id: accountId,
-    },
-    maxItems: 1,
-    name,
-  });
-  const zone = zones.results.find((result) => result.name === name);
-  if (!zone) {
-    throw new Error(`Cloudflare zone not found: ${name}`);
-  }
-
-  return zone.id;
-}
-
-async function configureRedirects() {
-  const accountId = resolveAccountId();
-  const scriptName = "chill-web-www-redirects";
-
-  const redirectWorker = new cloudflare.WorkersScript("WwwRedirectWorker", {
-    accountId,
-    compatibilityDate: "2026-05-19",
-    scriptName,
-    content: `
-const targets = ${JSON.stringify(redirectTargets)};
-addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  url.protocol = "https:";
-  url.hostname = targets[url.hostname] ?? "${app.domain.production.name}";
-  event.respondWith(Response.redirect(url.toString(), 301));
-});
-`.trim(),
-  });
-
-  const routeGroups = await Promise.all(
-    redirectRouteGroups.map(async (group) => ({
-      group,
-      zoneId: await resolveZoneId(accountId, group.zoneName),
-    })),
-  );
-
-  const routes: Record<string, string> = {};
-  for (const { group, zoneId } of routeGroups) {
-    for (const domain of group.domains) {
-      const name = domain.replace(/[^a-zA-Z0-9]/g, "");
-      new cloudflare.WorkersRoute(
-        `${group.resourcePrefix}${name}`,
-        {
-          zoneId,
-          pattern: `${domain}/*`,
-          script: scriptName,
-        },
-        {
-          dependsOn: [redirectWorker],
-        },
-      );
-      routes[domain] = `https://${group.target}`;
-    }
-  }
-
-  return routes;
 }
 
 export default $config({
@@ -214,12 +86,9 @@ export default $config({
     const stage = requireProductionStage($app.stage);
 
     if (target === "redirects") {
-      const redirects = await configureRedirects();
-
       return {
         target,
         stage,
-        redirects,
       };
     }
 
