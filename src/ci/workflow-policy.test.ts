@@ -126,12 +126,12 @@ describe("workflow gate expressions", () => {
     const workflow: unknown = parse(readFileSync(join(workflowsDir, "deploy.yml"), "utf8"));
     const deployApp = deployAppJob(workflow);
     const needs = typeof deployApp.needs === "string" ? [deployApp.needs] : deployApp.needs;
+    expect(needs).toContain("workflow-security");
     expect(needs).toContain("validate");
-    const condition = deployApp.if ?? "";
-    expect(typeof condition).toBe("string");
-    expect(condition, "deploy-app must not bypass failed needs").not.toMatch(
-      /\b(always|failure|cancelled)\s*\(/,
-    );
+    expect(
+      String(deployApp.if ?? ""),
+      "deploy-app must keep the implicit success() gate",
+    ).not.toMatch(/\b(success|always|failure|cancelled)\s*\(/i);
   });
 
   test("verify.yml scopes concurrency by merge_group head sha", () => {
