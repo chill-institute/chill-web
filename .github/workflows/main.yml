@@ -50,23 +50,3 @@ jobs:
       SST_STATE_AGE_IDENTITY: ${{ secrets.SST_STATE_AGE_IDENTITY }}
       SST_STATE_REPO_TOKEN: ${{ secrets.SST_STATE_REPO_TOKEN }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-
-  deploy-redirects:
-    needs: [workflow-security, deploy-app]
-    if: ${{ always() && vars.SST_PRODUCTION_AUTO_DEPLOY_ENABLED == 'true' && needs.workflow-security.result == 'success' && needs.deploy-app.result == 'success' }}
-    concurrency:
-      group: web-deploy-production
-      queue: max
-      cancel-in-progress: false
-    uses: ./.github/workflows/_deploy-sst-target.yml
-    with:
-      environment-name: production
-      environment-url: https://${{ vars.BINGE_PRODUCTION_DOMAIN }}
-      ref: ${{ github.sha }}
-      sst-stage: production
-      sst-state-file: ${{ vars.SST_STATE_FILE_PRODUCTION }}
-      web-deploy-target: redirects
-    secrets:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      SST_STATE_AGE_IDENTITY: ${{ secrets.SST_STATE_AGE_IDENTITY }}
-      SST_STATE_REPO_TOKEN: ${{ secrets.SST_STATE_REPO_TOKEN }}

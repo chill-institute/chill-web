@@ -1,9 +1,6 @@
-import { runInNewContext } from "node:vm";
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 type Config = { run(): Promise<Record<string, unknown>> };
-type FetchListener = (event: { request: Request; respondWith(response: Response): void }) => void;
 
 const sites: Array<{ domain: { name: string; aliases?: string[]; redirects?: string[] } }> = [];
 const scripts: Array<{ content: string; scriptName: string }> = [];
@@ -43,20 +40,6 @@ async function loadConfig(target: "app" | "redirects", stage = "production") {
   return module.default.run();
 }
 
-function redirectFrom(content: string, url: string) {
-  let listener: FetchListener | undefined;
-  runInNewContext(content, {
-    URL,
-    Response,
-    addEventListener: (_type: string, handler: FetchListener) => {
-      listener = handler;
-    },
-  });
-  let response: Response | undefined;
-  listener?.({ request: new Request(url), respondWith: (value) => (response = value) });
-  return response;
-}
-
 describe("deploy config", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -87,42 +70,12 @@ describe("deploy config", () => {
     },
   );
 
-  it("routes only the www hosts to the redirect worker, each in its own zone", async () => {
+  it("declares no site, worker, or route for the redirects target", async () => {
     const output = await loadConfig("redirects", "production");
 
-    expect(scripts.map(({ scriptName }) => scriptName)).toEqual(["chill-web-www-redirects"]);
-    expect(routes).toEqual([
-      {
-        name: "ChillRedirectwwwchillinstitute",
-        pattern: "www.chill.institute/*",
-        script: "chill-web-www-redirects",
-        zoneId: "zone:chill.institute",
-      },
-      {
-        name: "BingeRedirectwwwbingeinstitute",
-        pattern: "www.binge.institute/*",
-        script: "chill-web-www-redirects",
-        zoneId: "zone:binge.institute",
-      },
-    ]);
-    expect(output.redirects).toEqual({
-      "www.chill.institute": "https://chill.institute",
-      "www.binge.institute": "https://binge.institute",
-    });
-  });
-
-  it.each([
-    ["http://www.chill.institute/movies?q=1", "https://chill.institute/movies?q=1"],
-    [
-      "https://www.binge.institute/auth/success?nonce=n",
-      "https://binge.institute/auth/success?nonce=n",
-    ],
-  ])("redirects %s to %s", async (from, to) => {
-    await loadConfig("redirects", "production");
-
-    const response = redirectFrom(scripts[0].content, from);
-
-    expect(response?.status).toBe(301);
-    expect(response?.headers.get("location")).toBe(to);
+    expect(sites).toEqual([]);
+    expect(scripts).toEqual([]);
+    expect(routes).toEqual([]);
+    expect(output).toEqual({ target: "redirects", stage: "production" });
   });
 });
