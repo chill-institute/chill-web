@@ -14,7 +14,9 @@ custom domains; [src/lib/env.ts](../src/lib/env.ts) owns API resolution.
 [Delivery workflows](../.github/workflows/main.yml). Maintainers own production
 credentials and manual deployments.
 
-Deploy runs `wrangler deploy` on the tested artifact. Roll back with
+Deploy runs `wrangler deploy` on the tested artifact. `wrangler.json` names the
+production Worker, so deploy only through the Deploy workflow, never from a
+local checkout. Roll back with
 `wrangler rollback <version-id>`; it restores code and assets, not routes.
 
 After a hosted change, check the app on each host, one redirect, one SPA navigation, and one

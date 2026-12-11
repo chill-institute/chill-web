@@ -40,7 +40,7 @@ jobs:
     uses: ./.github/workflows/_deploy-app.yml
     with:
       environment-name: production
-      environment-url: https://${{ vars.CHILL_PRODUCTION_DOMAIN }}
+      environment-url: https://chill.institute
       ref: ${{ github.sha }}
     secrets:
       WEB_CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_CLOUDFLARE_API_TOKEN }}

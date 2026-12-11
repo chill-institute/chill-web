@@ -196,8 +196,8 @@ describe("wrangler delivery", () => {
     expect(verify[dryRun].env).toEqual({ WRANGLER_SEND_METRICS: "false" });
   });
 
-  test("_deploy-app.yml refuses every environment except production before checkout", () => {
-    const [guard] = steps(parsed("_deploy-app.yml"), "deploy-app");
+  test("_deploy-app.yml refuses every environment except production before the build", () => {
+    const [guard] = steps(parsed("_deploy-app.yml"), "build-app");
     expect(guard.name).toBe("Require production environment");
     expect(guard.env).toEqual({ ENVIRONMENT_NAME: "${{ inputs.environment-name }}" });
     expect(String(guard.run)).toContain('if [ "${ENVIRONMENT_NAME}" != production ]; then');
