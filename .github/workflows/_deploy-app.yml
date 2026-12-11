@@ -97,6 +97,17 @@ jobs:
       name: ${{ inputs.environment-name }}
       url: ${{ inputs.environment-url }}
     steps:
+      - name: Require production environment
+        env:
+          ENVIRONMENT_NAME: ${{ inputs.environment-name }}
+        run: |
+          set -euo pipefail
+
+          if [ "${ENVIRONMENT_NAME}" != production ]; then
+            echo "Deploy targets production only; got ${ENVIRONMENT_NAME}" >&2
+            exit 1
+          fi
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,4 +135,6 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_DEFAULT_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_CLOUDFLARE_API_TOKEN }}
-        run: vp exec wrangler deploy
+          DEPLOY_REF: ${{ inputs.ref }}
+          WRANGLER_SEND_METRICS: "false"
+        run: vp exec wrangler deploy --tag "${DEPLOY_REF:0:12}" --message "${DEPLOY_REF}"

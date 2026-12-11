@@ -33,6 +33,8 @@ jobs:
         run: vp run verify
 
       - name: Dry-run wrangler deploy
+        env:
+          WRANGLER_SEND_METRICS: "false"
         run: vp exec wrangler deploy --dry-run
 
       - name: Create artifact manifest
