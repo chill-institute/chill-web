@@ -11,7 +11,6 @@
     "visual": "vp exec playwright test -c playwright.visual.config.ts",
     "visual:update": "vp exec playwright test -c playwright.visual.config.ts --update-snapshots",
     "format": "vp fmt --write",
-    "sst": "sst",
     "prepare": "vp config"
   },
   "dependencies": {
@@ -48,11 +47,11 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "knip": "^6.47.0",
-    "sst": "^4.17.2",
     "typescript": "^7.0.2",
     "vite": "catalog:",
     "vite-plugin-pwa": "^2.0.0",
     "vite-plus": "catalog:",
+    "wrangler": "4.168.0",
     "yaml": "^2.9.1"
   },
   "engines": {

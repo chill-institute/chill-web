@@ -32,6 +32,11 @@ jobs:
       - name: Verify app
         run: vp run verify
 
+      - name: Dry-run wrangler deploy
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: vp exec wrangler deploy --dry-run
+
       - name: Create artifact manifest
         run: find dist -type f -print0 | sort -z | xargs -0 sha256sum >dist.sha256
 
