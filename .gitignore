@@ -7,8 +7,6 @@ dist-ssr
 .env
 .nitro
 .tanstack
-.sst
-sst-env.d.ts
 .wrangler
 .output
 .vinxi

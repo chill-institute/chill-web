@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       environment-name:
-        description: GitHub Environment name and SST stage to deploy through.
+        description: GitHub Environment name to deploy through.
         required: true
         type: string
       environment-url:
@@ -15,16 +15,8 @@ on:
         description: Exact commit to build and deploy.
         required: true
         type: string
-      sst-state-file:
-        description: Encrypted SST state file for this environment.
-        required: true
-        type: string
     secrets:
-      CLOUDFLARE_API_TOKEN:
-        required: true
-      SST_STATE_AGE_IDENTITY:
-        required: true
-      SST_STATE_REPO_TOKEN:
+      WEB_CLOUDFLARE_API_TOKEN:
         required: true
       SENTRY_AUTH_TOKEN:
         required: true
@@ -41,8 +33,6 @@ jobs:
     outputs:
       sentry-dsn: ${{ steps.sentry.outputs.dsn }}
     env:
-      BINGE_PRODUCTION_DOMAIN: ${{ vars.BINGE_PRODUCTION_DOMAIN }}
-      CHILL_PRODUCTION_DOMAIN: ${{ vars.CHILL_PRODUCTION_DOMAIN }}
       SENTRY_ORG: ${{ vars.SENTRY_ORG }}
       SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
       VITE_PUBLIC_SENTRY_DSN: ${{ vars.VITE_PUBLIC_SENTRY_DSN }}
@@ -106,17 +96,6 @@ jobs:
     environment:
       name: ${{ inputs.environment-name }}
       url: ${{ inputs.environment-url }}
-    env:
-      BINGE_PRODUCTION_DOMAIN: ${{ vars.BINGE_PRODUCTION_DOMAIN }}
-      CHILL_PRODUCTION_DOMAIN: ${{ vars.CHILL_PRODUCTION_DOMAIN }}
-      WEB_DEPLOY_TARGET: app
-      CLOUDFLARE_DEFAULT_ACCOUNT_ID: ${{ vars.CLOUDFLARE_DEFAULT_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      SST_STATE_REPO: ${{ vars.SST_STATE_REPO }}
-      SST_STATE_FILE: ${{ inputs.sst-state-file }}
-      SST_STATE_AGE_RECIPIENT: ${{ vars.SST_STATE_AGE_RECIPIENT }}
-      SST_STATE_AGE_IDENTITY: ${{ secrets.SST_STATE_AGE_IDENTITY }}
-      SST_STATE_REPO_TOKEN: ${{ secrets.SST_STATE_REPO_TOKEN }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -141,18 +120,8 @@ jobs:
           sha256sum --check --quiet dist.sha256
           echo "${TESTED_SHA256}  dist.sha256" | sha256sum --check
 
-      - name: Install age
-        run: scripts/ci/install-age
-
-      - name: Restore encrypted SST local state
-        id: restore-sst-state
-        run: scripts/ci/sst-state-git restore
-
-      - name: Deploy app artifact to SST
+      - name: Deploy app artifact with wrangler
         env:
-          SST_STAGE: ${{ inputs.environment-name }}
-        run: vp exec sst deploy --stage "$SST_STAGE" --print-logs
-
-      - name: Save encrypted SST local state
-        if: ${{ always() && steps.restore-sst-state.outcome == 'success' }}
-        run: scripts/ci/sst-state-git save
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_DEFAULT_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_CLOUDFLARE_API_TOKEN }}
+        run: vp exec wrangler deploy

@@ -1,7 +1,7 @@
 # Web
 
 `chill-web` is the React SPA for `chill.institute`, deployed to Cloudflare
-Workers with SST. Product behavior stays in the hosted API.
+Workers with wrangler. Product behavior stays in the hosted API.
 
 ## Work
 

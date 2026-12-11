@@ -42,9 +42,6 @@ jobs:
       environment-name: production
       environment-url: https://${{ vars.CHILL_PRODUCTION_DOMAIN }}
       ref: ${{ github.sha }}
-      sst-state-file: ${{ vars.SST_STATE_FILE_PRODUCTION }}
     secrets:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      SST_STATE_AGE_IDENTITY: ${{ secrets.SST_STATE_AGE_IDENTITY }}
-      SST_STATE_REPO_TOKEN: ${{ secrets.SST_STATE_REPO_TOKEN }}
+      WEB_CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_CLOUDFLARE_API_TOKEN }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

@@ -141,9 +141,61 @@ describe("workflow gate expressions", () => {
     const w = readFileSync(join(workflowsDir, "verify.yml"), "utf8");
     expect(w.includes("github.event.merge_group.head_sha")).toBe(true);
   });
+});
 
-  test("_deploy-app.yml gates on restore-sst-state outcome", () => {
-    const w = readFileSync(join(workflowsDir, "_deploy-app.yml"), "utf8");
-    expect(w.includes("steps.restore-sst-state.outcome == 'success'")).toBe(true);
+function steps(workflow: unknown, job: string): Array<Record<string, unknown>> {
+  const found: unknown = Reflect.get(deployJob(workflow, job), "steps");
+  if (!Array.isArray(found)) {
+    throw new Error(`${job} has no steps`);
+  }
+  return found.filter(
+    (step): step is Record<string, unknown> => typeof step === "object" && step !== null,
+  );
+}
+
+function parsed(file: string): unknown {
+  return parse(readFileSync(join(workflowsDir, file), "utf8"));
+}
+
+describe("wrangler delivery", () => {
+  test("no workflow reads SST state or the retired Cloudflare token", () => {
+    for (const [name, w] of workflows()) {
+      expect(w, name).not.toMatch(/\bSST_|\bsst\b|age-identity|secrets\.CLOUDFLARE_API_TOKEN/i);
+    }
+  });
+
+  test("_deploy-app.yml deploys the tested artifact with wrangler and the web token", () => {
+    const deploy = steps(parsed("_deploy-app.yml"), "deploy-app");
+    const names = deploy.map((step) => step.name);
+    const verified = names.indexOf("Verify tested app artifact");
+    const deployed = deploy.findIndex((step) => step.run === "vp exec wrangler deploy");
+    expect(verified).toBeGreaterThanOrEqual(0);
+    expect(deployed).toBeGreaterThan(verified);
+    expect(deploy[deployed].env).toEqual({
+      CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_DEFAULT_ACCOUNT_ID }}",
+      CLOUDFLARE_API_TOKEN: "${{ secrets.WEB_CLOUDFLARE_API_TOKEN }}",
+    });
+    const wranglerSteps = deploy.filter(
+      (step) => typeof step.run === "string" && step.run.includes("wrangler"),
+    );
+    expect(wranglerSteps).toHaveLength(1);
+  });
+
+  test("verify dry-runs the wrangler deploy of the built app without credentials", () => {
+    const verify = steps(parsed("_verify-app.yml"), "verify-app");
+    const names = verify.map((step) => step.name);
+    const dryRun = verify.findIndex((step) => step.run === "vp exec wrangler deploy --dry-run");
+    expect(dryRun).toBeGreaterThan(names.indexOf("Verify app"));
+    expect(verify[dryRun].env).toBeUndefined();
+  });
+
+  test("main.yml gates auto-deploy on the web variable", () => {
+    const workflow = parsed("main.yml");
+    expect(String(deployJob(workflow, "deploy-app").if)).toContain(
+      "vars.WEB_PRODUCTION_AUTO_DEPLOY_ENABLED == 'true'",
+    );
+    expect(String(deployJob(workflow, "e2e").if)).toContain(
+      "vars.WEB_PRODUCTION_AUTO_DEPLOY_ENABLED != 'true'",
+    );
   });
 });
