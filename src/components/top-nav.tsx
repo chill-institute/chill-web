@@ -47,11 +47,11 @@ export function InstituteTabs({ active }: { active: InstituteSection }) {
             aria-current={selected ? "page" : undefined}
             className={cn(
               tabItemBaseClass,
-              "h-9 px-2 text-sm sm:h-7 sm:px-2.5",
+              "h-9 px-2 text-sm @max-[19rem]:px-1 sm:h-7 sm:px-2.5",
               selected && "bg-hover text-fg-1 hover-hover:hover:bg-hover",
             )}
           >
-            <Icon aria-hidden="true" />
+            <Icon aria-hidden="true" className="@max-[22.5rem]:hidden" />
             {label}
           </Link>
         );
