@@ -12,10 +12,12 @@ import {
   type UserSettings,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
-const USER_SETTINGS_STORAGE_KEY = "chill.user-settings.v1";
-const LEGACY_SEARCH_SETTINGS_STORAGE_KEY = "chill.search.settings.v1";
-const LEGACY_CATALOG_SETTINGS_STORAGE_KEY = "chill.catalog.settings.v1";
-const INDEXERS_STORAGE_KEY = "chill.indexers";
+import {
+  USER_SETTINGS_STORAGE_KEY,
+  LEGACY_SEARCH_SETTINGS_STORAGE_KEY,
+  LEGACY_CATALOG_SETTINGS_STORAGE_KEY,
+  INDEXERS_STORAGE_KEY,
+} from "./settings-storage";
 
 type SettingsDomain = "search" | "catalog";
 

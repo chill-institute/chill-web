@@ -42,6 +42,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it.each(["sign out", "switch account"])("discards account caches on %s", (action) => {
+  const localStorage = createMapStorage();
+  vi.stubGlobal("window", { localStorage, sessionStorage: createMapStorage() });
+  storeAuthToken("first");
+  const keys = [
+    "chill.user-settings.v1",
+    "chill.search.settings.v1",
+    "chill.catalog.settings.v1",
+    "chill.indexers",
+  ];
+  for (const key of keys) localStorage.setItem(key, "first account");
+  if (action === "sign out") clearStoredAuthState();
+  else storeAuthToken("second");
+  for (const key of keys) expect(localStorage.getItem(key)).toBeNull();
+});
+
 describe("auth-storage blocked storage", () => {
   it("treats SecurityError localStorage access as signed out", () => {
     const securityError = new DOMException(

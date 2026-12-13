@@ -5,6 +5,7 @@ import {
   UserSettingsSchema,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
+import { readStoredToken } from "@/auth/auth-storage";
 import type { ChillApi } from "@/api/api";
 import type { UserSettings } from "@/lib/types";
 import { USER_SETTINGS_QUERY_KEY } from "@/queries/keys";
@@ -204,11 +205,32 @@ export function userSettingsMutationOptions({
   SettingsSave,
   SettingsSaveContext
 > {
+  const account = readStoredToken();
   return {
     mutationKey: USER_SETTINGS_MUTATION_KEY,
-    mutationFn: (update) => saveSettings({ api, queryClient, update }),
-    onMutate: (update) => prepareSettingsSave({ queryClient, update }),
+    mutationFn: (update) => {
+      if (readStoredToken() !== account) throw new Error("Account changed");
+      return saveSettings({ api, queryClient, update });
+    },
+    onMutate: async (update) => {
+      const cold = !queryClient.getQueryData(USER_SETTINGS_QUERY_KEY);
+      if (cold) {
+        const base = await queryClient.fetchQuery({
+          queryKey: ["user-settings-save-base"],
+          queryFn: ({ signal }) => api.getUserSettings(signal),
+          gcTime: 0,
+        });
+        if (readStoredToken() !== account) throw new Error("Account changed");
+        queryClient.setQueryData<UserSettings>(
+          USER_SETTINGS_QUERY_KEY,
+          (current) => current ?? base,
+        );
+      }
+      const context = await prepareSettingsSave({ queryClient, update });
+      return cold ? { stagedSettings: context.stagedSettings } : context;
+    },
     onSuccess: (saved, update, context) => {
+      if (readStoredToken() !== account) return;
       recordConfirmedSmartSearch(queryClient, saved);
       cacheSavedSettings({ context, queryClient, settings: saved, writeCachedSettings });
       if (searchModeChanged(update, context?.previousSettings, saved)) {
@@ -217,7 +239,7 @@ export function userSettingsMutationOptions({
       onSaved?.(saved, context);
     },
     onError: (_error, _update, context) => {
-      invalidateFailedSettingsSave({ context, queryClient });
+      if (readStoredToken() === account) invalidateFailedSettingsSave({ context, queryClient });
     },
     scope: USER_SETTINGS_MUTATION_SCOPE,
   };

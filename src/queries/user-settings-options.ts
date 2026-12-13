@@ -16,7 +16,7 @@ export function userSettingsQueryOptions(api: ChillApi, cache: UserSettingsCache
     queryKey: USER_SETTINGS_QUERY_KEY,
     queryFn: async ({ signal }) => {
       const settings = await api.getUserSettings(signal);
-      cache.write(settings);
+      if (!signal.aborted) cache.write(settings);
       return settings;
     },
     staleTime: FIVE_MINUTES,
