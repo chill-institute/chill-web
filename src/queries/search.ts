@@ -48,6 +48,9 @@ export function useSearchQueries(
         totalCount: queries.length,
         hasPending: pendingCount > 0,
         firstError,
+        hasFailures:
+          firstError !== null ||
+          queries.some((q) => q.data?.indexerStats.some((stat) => stat.error.trim() !== "")),
       };
     },
   });

@@ -87,6 +87,10 @@ for (const width of [320, 375, 768, 1280]) {
         await expect(page.getByText("Movie 1080p", { exact: true })).toBeVisible();
         const results = page.locator(width < 1024 ? 'ul[aria-label="Search results"]' : "table");
         expect((await results.boundingBox())?.y).toBe(resultsBefore?.y);
+      } else if (outcome === "error") {
+        await expect(page.getByRole("button", { name: "try again" })).toBeVisible();
+        await expect(page.getByText("Search unavailable")).toBeHidden();
+        await expect(page.getByRole("link", { name: "The Matrix?" })).toBeHidden();
       } else {
         await expect(page.getByText("Well, we found absolutely nothing.")).toBeVisible();
       }
