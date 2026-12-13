@@ -251,6 +251,7 @@ function TvShowDetailContent({
                     ?.link ? (
                   <AddTransferButton
                     className="w-full sm:w-auto"
+                    key={`${resolvedSeasonNumber}:${downloadsQuery.data.seasonPack.link}`}
                     url={downloadsQuery.data.seasonPack.link}
                     catalogOrigin={catalogOrigin}
                     ariaLabel={`Send ${show?.title ?? "TV show"} season ${resolvedSeasonNumber} to put.io`}

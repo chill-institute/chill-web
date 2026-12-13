@@ -12,6 +12,7 @@ import {
   PUTIO_UNAVAILABLE_ERROR,
   PUTIO_VERIFICATION_FAILED_ERROR,
   SESSION_EXPIRED_ERROR,
+  STORAGE_BLOCKED_ERROR,
   UNKNOWN_AUTH_ERROR,
 } from "@/api/auth-errors";
 import { useGetPutioStartURL } from "@/auth/api-context";
@@ -40,6 +41,13 @@ export function SignInPage() {
   const error = useMemo(() => {
     if (!search.error) {
       return null;
+    }
+    if (search.error === STORAGE_BLOCKED_ERROR) {
+      return {
+        message:
+          "couldn’t save your sign-in. allow site storage for chill.institute, then try again.",
+        type: STORAGE_BLOCKED_ERROR,
+      };
     }
     if (search.error === ACCESS_DENIED_ERROR) {
       return {

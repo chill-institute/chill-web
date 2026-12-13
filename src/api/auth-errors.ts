@@ -5,4 +5,5 @@ export const OAUTH_EXCHANGE_FAILED_ERROR = "OAuthExchangeFailed";
 export const PUTIO_UNAVAILABLE_ERROR = "PutioUnavailable";
 export const PUTIO_VERIFICATION_FAILED_ERROR = "PutioVerificationFailed";
 export const SESSION_EXPIRED_ERROR = "SessionExpired";
+export const STORAGE_BLOCKED_ERROR = "StorageBlocked";
 export const UNKNOWN_AUTH_ERROR = "UnknownError";

@@ -170,6 +170,23 @@ export function localizeError(error: unknown): LocalizedError {
   };
 }
 
-export function toErrorMessage(error: unknown) {
-  return localizeError(error).message;
+export function transferFailure(error: unknown) {
+  if (
+    error instanceof ConnectError &&
+    [
+      Code.InvalidArgument,
+      Code.PermissionDenied,
+      Code.Unauthenticated,
+      Code.FailedPrecondition,
+      Code.ResourceExhausted,
+      Code.AlreadyExists,
+      Code.NotFound,
+    ].includes(error.code)
+  ) {
+    return { kind: "rejected", message: localizeError(error).message } as const;
+  }
+  return {
+    kind: "unknown",
+    message: "couldn’t confirm the send to put.io. check your transfers before trying again.",
+  } as const;
 }
