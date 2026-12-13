@@ -127,6 +127,7 @@ function TvShowDetailContent({
     (seasonQuery.isFetching && seasonQuery.status === "success") ||
     (downloadsQuery.isFetching && downloadsQuery.status === "success");
   const visibleGenres = getDetailGenreTags(genres);
+  const seasonCount = detailQuery.data?.show?.seasonCount ?? show?.seasonCount;
   const headerMetadata = useMemo(
     () =>
       show ? (
@@ -135,12 +136,12 @@ function TvShowDetailContent({
           <DetailYearMeta year={show.year} />
           <DetailMetadataSeparator />
           <span className="text-fg-3">
-            {detailQuery.data?.show?.seasonCount ?? show.seasonCount} seasons
+            {seasonCount} {seasonCount === 1 ? "season" : "seasons"}
           </span>
           <DetailExternalLinkMeta url={show.externalUrl} />
         </>
       ) : null,
-    [detailQuery.data?.show?.seasonCount, show],
+    [seasonCount, show],
   );
 
   return (
@@ -221,7 +222,8 @@ function TvShowDetailContent({
                   {selectedSeason.name || `Season ${selectedSeason.seasonNumber}`}
                 </div>
                 <div className="mt-1 min-h-8 text-xs text-fg-3">
-                  {selectedSeason.episodeCount} episodes
+                  {selectedSeason.episodeCount}{" "}
+                  {selectedSeason.episodeCount === 1 ? "episode" : "episodes"}
                   <span className="mx-1.5">·</span>
                   {formatAirDate(selectedSeason.airDate)}
                   {downloadsQuery.data?.seasonPack?.resolution ? (

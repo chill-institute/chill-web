@@ -210,7 +210,7 @@ test.describe("movies", () => {
 
     await authenticatedPage.goto("/movies");
 
-    await expect(authenticatedPage.getByText("Couldn't fetch any movies")).toBeVisible({
+    await expect(authenticatedPage.getByText("No movies from this source.")).toBeVisible({
       timeout: 5000,
     });
   });
