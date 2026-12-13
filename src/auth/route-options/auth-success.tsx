@@ -1,6 +1,6 @@
 import { redirect } from "@tanstack/react-router";
 
-import { UNKNOWN_AUTH_ERROR } from "@/api/auth-errors";
+import { STORAGE_BLOCKED_ERROR, UNKNOWN_AUTH_ERROR } from "@/api/auth-errors";
 import { AuthSuccessFallback } from "@/auth/components/auth-success-fallback";
 
 import { authCallbackHref, consumeCallbackFailure, consumeCallbackToken } from "../auth-storage";
@@ -21,9 +21,12 @@ function decideAuthSuccessRedirect(): AuthSuccessRedirect {
   if (failure) {
     return { kind: "sign-in", error: failure.error, callbackUrl: failure.callbackUrl };
   }
-  const redirectPath = consumeCallbackToken();
-  if (redirectPath) {
-    return { kind: "href", href: authCallbackHref(redirectPath) };
+  const result = consumeCallbackToken();
+  if (result?.kind === "storage-blocked") {
+    return { kind: "sign-in", error: STORAGE_BLOCKED_ERROR, callbackUrl: result.path };
+  }
+  if (result) {
+    return { kind: "href", href: authCallbackHref(result.path) };
   }
   return { kind: "sign-in", error: UNKNOWN_AUTH_ERROR, callbackUrl: undefined };
 }

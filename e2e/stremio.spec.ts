@@ -318,3 +318,64 @@ test("redirects signed-out visitors to sign in", async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in/);
   await expect(page.getByRole("button", { name: "get add-on link" })).toHaveCount(0);
 });
+
+for (const action of ["replace", "disconnect"]) {
+  for (const outcome of ["resolve", "reject"]) {
+    test(`late copy ${outcome} after ${action} keeps the current notice`, async ({
+      authenticatedPage: page,
+      mockRpc,
+    }) => {
+      await mockRpc(folderMethods());
+      let count = 0;
+      await routeEngine(page, (route, path) =>
+        path.endsWith("/disconnect")
+          ? route.fulfill({ status: 204 })
+          : route.fulfill({ json: { credential: `fixture-${++count}` } }),
+      );
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          value: {
+            writeText: () =>
+              new Promise<void>((resolve, reject) => {
+                window.addEventListener(
+                  "finish-copy",
+                  (event) =>
+                    event instanceof CustomEvent && event.detail === "resolve"
+                      ? resolve()
+                      : reject(new Error("denied")),
+                  { once: true },
+                );
+              }),
+          },
+        });
+      });
+      await page.goto("/stremio");
+      await page.getByRole("button", { name: "get add-on link" }).click();
+      await page.getByRole("button", { name: "copy link" }).click();
+      if (action === "replace") {
+        await page.getByRole("button", { name: "get a new link" }).click();
+        await expect(page.getByRole("link", { name: "install chill" })).toHaveAttribute(
+          "href",
+          /fixture-2/,
+        );
+      } else {
+        await page.getByRole("button", { name: "disconnect Stremio" }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "disconnect", exact: true })
+          .click();
+        await expect(page.getByRole("status")).toContainText("Disconnected");
+      }
+      await page.evaluate(async (result) => {
+        window.dispatchEvent(new CustomEvent("finish-copy", { detail: result }));
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+      }, outcome);
+      await expect(page.getByRole("status")).toContainText(
+        action === "replace" ? "Add-on link ready" : "Disconnected",
+      );
+      if (action === "replace")
+        await expect(page.getByRole("textbox", { name: "Add-on link" })).toHaveValue(maskedUrl);
+    });
+  }
+}

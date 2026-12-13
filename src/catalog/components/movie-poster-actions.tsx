@@ -1,7 +1,10 @@
-import { useRef, useState } from "react";
-import { Check, Download, X } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { useRef } from "react";
+import { Check, CircleHelp, Download, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { transferFailure } from "@/auth/errors";
+import { useMountEffect } from "@/ui/hooks/use-effects";
 import { useApi } from "@/auth/api-context";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -17,8 +20,6 @@ import {
 import { useSettingsQuery } from "@/queries/settings";
 import type { Movie } from "@/catalog/lib/types";
 
-type Status = "idle" | "pending" | "success" | "error";
-
 function movieQuery(movie: Movie): string {
   return [movie.title, movie.year].filter(Boolean).join(" ").trim();
 }
@@ -26,7 +27,6 @@ function movieQuery(movie: Movie): string {
 export function MoviePosterActions({ movie }: { movie: Movie }) {
   const api = useApi();
   const settings = useSettingsQuery().data;
-  const [status, setStatus] = useState<Status>("idle");
   const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const remember = settings?.search?.rememberQuickFilters ?? false;
@@ -47,22 +47,14 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
       .join(" ");
   }
 
-  function flash(next: "success" | "error") {
-    setStatus(next);
+  useMountEffect(() => () => {
     if (resetRef.current) clearTimeout(resetRef.current);
-    resetRef.current = setTimeout(() => setStatus("idle"), 2500);
-  }
+  });
 
-  async function downloadTopResult() {
-    if (status === "pending") return;
-    const query = movieQuery(movie);
-    if (!query) return;
-    if (resetRef.current) {
-      clearTimeout(resetRef.current);
-      resetRef.current = null;
-    }
-    setStatus("pending");
-    try {
+  const { mutate, status, data, reset } = useMutation({
+    gcTime: 0,
+    networkMode: "always",
+    mutationFn: async (query: string) => {
       const response = await api.search(query, undefined);
       const ranked = formatSearchResults(
         response.results,
@@ -76,24 +68,41 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
       if (!top) {
         const label = preferenceLabel();
         toast(label ? `no ${label} result for ${movie.title}` : `no results for ${movie.title}`);
-        flash("error");
-        return;
+        return "empty";
       }
-      await api.addTransfer(top.link, { media: "movie", source: movie.source });
+      try {
+        await api.addTransfer(top.link, { media: "movie", source: movie.source });
+      } catch (error) {
+        const failure = transferFailure(error);
+        toast.error(failure.message);
+        return failure.kind;
+      }
       toast.success(`sent “${top.title}” to put.io`);
-      flash("success");
-    } catch {
-      toast.error(`couldn't add ${movie.title} to put.io`);
-      flash("error");
-    }
+      return "sent";
+    },
+    onError: () => {
+      toast.error(`couldn't find releases for ${movie.title}`);
+    },
+  });
+  function downloadTopResult() {
+    const query = movieQuery(movie);
+    if (!query || status === "pending") return;
+    if (resetRef.current) clearTimeout(resetRef.current);
+    mutate(query, {
+      onSettled: () => {
+        resetRef.current = setTimeout(reset, 2500);
+      },
+    });
   }
 
   const downloadIcon =
     status === "pending" ? (
       <Spinner />
-    ) : status === "success" ? (
+    ) : status === "success" && data === "sent" ? (
       <Check className="text-success" />
-    ) : status === "error" ? (
+    ) : data === "unknown" ? (
+      <CircleHelp />
+    ) : status !== "idle" ? (
       <X className="text-error" />
     ) : (
       <Download />
@@ -113,7 +122,7 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          void downloadTopResult();
+          downloadTopResult();
         }}
       >
         {downloadIcon}

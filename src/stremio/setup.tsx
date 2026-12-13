@@ -34,10 +34,12 @@ function StremioSetup({ token }: { token: string }) {
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [notice, setNotice] = useState("");
   const linkInput = useRef<HTMLInputElement>(null);
+  const copyVersion = useRef(0);
   const create = useMutation({
     mutationFn: () => createStremioLink(token, chosenFolder?.id),
     gcTime: 0,
     onMutate: () => {
+      copyVersion.current++;
       setManifestUrl(null);
       setRevealed(false);
       setNotice("");
@@ -51,6 +53,7 @@ function StremioSetup({ token }: { token: string }) {
     mutationFn: () => disconnectStremio(token),
     gcTime: 0,
     onSuccess: () => {
+      copyVersion.current++;
       create.reset();
       setManifestUrl(null);
       setRevealed(false);
@@ -61,10 +64,14 @@ function StremioSetup({ token }: { token: string }) {
     },
   });
   const copy = async (url: string) => {
+    const version = ++copyVersion.current;
+    const current = () => version === copyVersion.current && linkInput.current !== null;
     try {
       await navigator.clipboard.writeText(url);
+      if (!current()) return;
       setNotice(`Link copied. ${privacyNote}`);
     } catch {
+      if (!current()) return;
       flushSync(() => setRevealed(true));
       linkInput.current?.focus();
       setNotice("Couldn't copy the link. Select the add-on link below and copy it manually.");
@@ -109,6 +116,7 @@ function StremioSetup({ token }: { token: string }) {
             <DownloadFolderPicker
               initialFolder={folder}
               onSave={(_, selected) => {
+                copyVersion.current++;
                 setChosenFolder(selected);
                 create.reset();
                 setManifestUrl(null);

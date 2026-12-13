@@ -320,3 +320,49 @@ test.describe("sign-out", () => {
     expect(authenticatedPage.url()).toContain("error=SessionExpired");
   });
 });
+
+test("blocked sign-in storage keeps the destination for retry", async ({
+  authenticatedPage: page,
+  mockRpc,
+  sentryEnvelopes,
+}) => {
+  await mockRpc(authenticatedShellMethods());
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.removeItem("chill.auth_token");
+    sessionStorage.setItem("block-write", "yes");
+  });
+  await page.addInitScript(() => {
+    const localWrite = localStorage.setItem.bind(localStorage);
+    const sessionWrite = sessionStorage.setItem.bind(sessionStorage);
+    Storage.prototype.setItem = function (key, value) {
+      if (this === sessionStorage) return sessionWrite(key, value);
+      if (key === "chill.auth_token" && sessionStorage.getItem("block-write"))
+        throw new DOMException("Blocked", "SecurityError");
+      localWrite(key, value);
+    };
+  });
+  let attempts = 0;
+  await page.route(/\/auth\/putio\/start/, async (route) => {
+    const callback = new URL(route.request().url()).searchParams.get("success_url");
+    await route.fulfill({
+      status: 302,
+      headers: { location: `${callback}#auth_token=fixture-${++attempts}` },
+    });
+  });
+  await page.goto("/sign-in?callbackUrl=%2Fsettings");
+  await page.getByRole("button", { name: "sign in with put.io" }).click();
+  await expect(
+    page.getByText("couldn’t save your sign-in. allow storage for this site, then try again.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(page.url()).not.toContain("fixture-1");
+  expect(sentryEnvelopes.join("")).not.toContain("fixture-1");
+  await page.evaluate(() => sessionStorage.removeItem("block-write"));
+  await page.getByRole("button", { name: "try again" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  expect(attempts).toBe(2);
+  expect(await page.evaluate(() => sessionStorage.getItem("chill.auth_callback"))).toBeNull();
+});

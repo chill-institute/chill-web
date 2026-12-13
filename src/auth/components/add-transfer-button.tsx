@@ -1,5 +1,6 @@
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, XCircle } from "lucide-react";
+import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from "lucide-react";
 import { type PropsWithChildren, useRef, useState } from "react";
 
 import type { CatalogOriginInput } from "@/api/api";
@@ -8,7 +9,7 @@ import { Spinner } from "@/ui/components/ui/spinner";
 import { useMountEffect } from "@/ui/hooks/use-effects";
 
 import { useApi } from "../api-context";
-import { toErrorMessage } from "../errors";
+import { transferFailure } from "../errors";
 
 type Props = PropsWithChildren<{
   ariaLabel?: string;
@@ -16,8 +17,6 @@ type Props = PropsWithChildren<{
   catalogOrigin?: CatalogOriginInput;
   url: string;
 }>;
-
-type TransferStatus = "idle" | "pending" | "success" | "error";
 
 export function AddTransferButton({
   children = "send to put.io",
@@ -28,15 +27,23 @@ export function AddTransferButton({
 }: Props) {
   const api = useApi();
   const [viewInPutio, setViewInPutio] = useState(false);
-  const [status, setStatus] = useState<TransferStatus>("idle");
-  const [error, setError] = useState<unknown>(null);
-  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const button = useRef<HTMLButtonElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useMountEffect(() => () => {
-    if (successTimerRef.current) clearTimeout(successTimerRef.current);
-    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    if (timer.current) clearTimeout(timer.current);
   });
+  const { mutate, status, error, reset } = useMutation({
+    mutationFn: () => api.addTransfer(url, catalogOrigin),
+    gcTime: 0,
+    networkMode: "always",
+    onSuccess: () => {
+      if (!button.current) toast.success("sent transfer to put.io");
+    },
+    onError: (cause) => {
+      toast.error(transferFailure(cause).message);
+    },
+  });
+  const failure = status === "error" ? transferFailure(error) : null;
 
   const iconOnly = typeof children !== "string";
   const phase = viewInPutio ? "view" : status;
@@ -46,17 +53,20 @@ export function AddTransferButton({
     if (status === "pending") return { icon: <Spinner />, text: "sending" };
     if (status === "success")
       return { icon: <CheckCircle2 className="text-success" />, text: "sent!" };
-    if (status === "error") return { icon: <XCircle className="text-error" />, text: "failed" };
+    if (failure)
+      return {
+        icon: failure.kind === "unknown" ? <CircleHelp /> : <XCircle className="text-error" />,
+        text: failure.kind === "unknown" ? "unconfirmed" : "failed",
+      };
     return { icon: null, text: children };
   })();
-  const accessibleLabel =
-    status === "error"
-      ? toErrorMessage(error)
-      : typeof text === "string"
-        ? text
-        : (ariaLabel ?? "send to put.io");
+  const accessibleLabel = failure
+    ? failure.message
+    : typeof text === "string"
+      ? text
+      : (ariaLabel ?? "send to put.io");
 
-  async function sendOrOpenTransfer() {
+  function sendOrOpenTransfer() {
     if (viewInPutio) {
       window.open("https://put.io/transfers", "_blank", "noopener,noreferrer");
       return;
@@ -64,25 +74,19 @@ export function AddTransferButton({
     if (status !== "idle") {
       return;
     }
-    setStatus("pending");
-    setError(null);
-    try {
-      await api.addTransfer(url, catalogOrigin);
-      setStatus("success");
-      successTimerRef.current = setTimeout(() => setViewInPutio(true), 1000);
-    } catch (transferError) {
-      setError(transferError);
-      toast.error(toErrorMessage(transferError));
-      setStatus("error");
-      errorTimerRef.current = setTimeout(() => {
-        setStatus("idle");
-        setError(null);
-      }, 3000);
-    }
+    mutate(undefined, {
+      onSuccess: () => {
+        timer.current = setTimeout(() => setViewInPutio(true), 1000);
+      },
+      onError: () => {
+        timer.current = setTimeout(reset, 3000);
+      },
+    });
   }
 
   return (
     <Button
+      ref={button}
       type="button"
       className={className}
       disabled={status === "pending"}

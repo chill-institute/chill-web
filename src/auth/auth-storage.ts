@@ -56,13 +56,14 @@ function readStorageItem(kind: "localStorage" | "sessionStorage", key: string): 
 function writeStorageItem(kind: "localStorage" | "sessionStorage", key: string, value: string) {
   const storage = readBrowserStorage(kind);
   if (!storage) {
-    return;
+    return false;
   }
 
   try {
     storage.setItem(key, value);
+    return true;
   } catch {
-    /* blocked or unavailable storage */
+    return false;
   }
 }
 
@@ -86,7 +87,9 @@ function readStoredToken() {
 }
 
 function storeAuthToken(token: string) {
-  writeStorageItem("localStorage", AUTH_TOKEN_STORAGE_KEY, token);
+  return (
+    writeStorageItem("localStorage", AUTH_TOKEN_STORAGE_KEY, token) && readStoredToken() === token
+  );
 }
 
 function storePendingCallbackURL(url: string) {
@@ -269,7 +272,7 @@ function consumeCallbackFailureAuthReset(): boolean {
   return shouldReset;
 }
 
-function consumeCallbackToken(): string | null {
+function consumeCallbackToken(): { kind: "signed-in" | "storage-blocked"; path: string } | null {
   if (!consumeAuthNonce(window.location)) {
     removeStorageItem("sessionStorage", AUTH_CALLBACK_STORAGE_KEY);
     return null;
@@ -281,13 +284,13 @@ function consumeCallbackToken(): string | null {
     return null;
   }
 
-  storeAuthToken(token);
+  const stored = storeAuthToken(token);
   window.history.replaceState(null, "", "/auth/success");
 
   const pending = consumePendingCallbackURL();
   const callbackPath = normalizeCallbackPath(pending);
 
-  return callbackPath ?? "/";
+  return { kind: stored ? "signed-in" : "storage-blocked", path: callbackPath ?? "/" };
 }
 
 function isAuthPath(pathname: string) {

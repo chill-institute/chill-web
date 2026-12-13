@@ -241,7 +241,7 @@ describe("consumeCallbackToken", () => {
     );
     window.sessionStorage.setItem("chill.auth_nonce", "good-nonce");
 
-    expect(consumeCallbackToken()).toBe("/");
+    expect(consumeCallbackToken()).toEqual({ kind: "signed-in", path: "/" });
     expect(window.localStorage.getItem("chill.auth_token")).toBe("valid-token");
     expect(window.sessionStorage.getItem("chill.auth_nonce")).toBeNull();
   });
@@ -289,7 +289,7 @@ describe("consumeCallbackToken", () => {
     window.sessionStorage.setItem("chill.auth_nonce", "ok");
     window.sessionStorage.setItem("chill.auth_callback", "/search?q=aurora");
 
-    expect(consumeCallbackToken()).toBe("/search?q=aurora");
+    expect(consumeCallbackToken()).toEqual({ kind: "signed-in", path: "/search?q=aurora" });
     expect(window.sessionStorage.getItem("chill.auth_callback")).toBeNull();
   });
 });

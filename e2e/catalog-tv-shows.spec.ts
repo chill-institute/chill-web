@@ -835,3 +835,60 @@ test.describe("tv shows home", () => {
     });
   }
 });
+
+for (const timing of ["before", "after"]) {
+  test(`cached season switch ${timing} settlement sends each pack once`, async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      homeMethods({
+        GetTVShowDetail: tvShowDetailResponse(
+          tvShowDetail({ imdbId: defaultShow.imdbId, title: defaultShow.title }),
+          defaultSeasons,
+        ),
+      }),
+    );
+    await page.route("**/chill.v4.UserService/GetTVShowSeason*", async (route) => {
+      const season = Number(route.request().postDataJSON().seasonNumber);
+      await route.fulfill({
+        json: route.request().url().endsWith("Downloads")
+          ? tvShowSeasonDownloadsResponse(
+              tvShowDownload({ seasonNumber: season, link: `magnet:?pack=${season}` }),
+              [],
+            )
+          : tvShowSeasonResponse(defaultShow.imdbId, season, defaultSeasons[season - 1], []),
+      });
+    });
+    const held = Promise.withResolvers<void>();
+    const urls: string[] = [];
+    await page.route("**/chill.v4.UserService/AddTransfer", async (route) => {
+      urls.push(route.request().postDataJSON().url);
+      if (urls.length === 1) await held.promise;
+      await route.fulfill({ json: { status: "OK" } });
+    });
+    await page.goto(`/tv-shows/${defaultShow.imdbId}?season=2`);
+    const send = page.getByRole("button", { name: /send season to put.io/i });
+    await expect(send).toBeEnabled();
+    await page.getByRole("tab", { name: "Season 1" }).click();
+    await expect(page).toHaveURL(/season=1/);
+    await send.click();
+    await expect.poll(() => urls).toEqual(["magnet:?pack=1"]);
+    const view = page.getByRole("button", { name: "see in put.io" });
+    if (timing === "after") {
+      held.resolve();
+      await expect(view).toBeVisible();
+    }
+    await page.getByRole("tab", { name: "Season 2" }).click();
+    await expect(page).toHaveURL(/season=2/);
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(view).toBeVisible();
+    if (timing === "before") {
+      held.resolve();
+      await expect(page.getByText("sent transfer to put.io")).toBeVisible();
+      await expect(view).toBeVisible();
+    }
+    expect(urls).toEqual(["magnet:?pack=1", "magnet:?pack=2"]);
+  });
+}

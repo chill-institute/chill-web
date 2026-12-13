@@ -1,3 +1,4 @@
+import { holdBackgroundUpdates } from "@/lib/pwa-update";
 import { useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { BingeItemsUnresolvedSchema } from "@chill-institute/contracts/chill/v4/api_pb";
@@ -192,6 +193,7 @@ export function BingeEditor({
       drawerContentVariant="raised"
     >
       <form
+        ref={holdBackgroundUpdates}
         className="flex min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
