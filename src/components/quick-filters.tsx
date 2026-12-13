@@ -20,8 +20,10 @@ type QuickFilterSort = {
 
 type Props = {
   filters: FilterState;
-  onResolutionChange: (next: FilterState["resolution"]) => void;
-  onCodecChange: (next: FilterState["codec"]) => void;
+  onResolutionChange: (
+    update: (values: FilterState["resolution"]) => FilterState["resolution"],
+  ) => void;
+  onCodecChange: (update: (values: FilterState["codec"]) => FilterState["codec"]) => void;
   onSortChange: (next: QuickFilterSort) => void;
   groupReleases?: { enabled: boolean; onChange: (next: boolean) => void };
   className?: string;
@@ -54,7 +56,8 @@ const resolutionOrder = [...resolutionFilters].reverse();
 const codecOrder = [...codecFilters].reverse();
 
 function toggle<T>(values: readonly T[], value: T, checked: boolean): T[] {
-  return checked ? [...values, value] : values.filter((v) => v !== value);
+  if (!checked) return values.filter((v) => v !== value);
+  return values.includes(value) ? [...values] : [...values, value];
 }
 
 function FilterGroup({
@@ -112,7 +115,7 @@ export function QuickFilters({
               disabled={disabled}
               checked={filters.resolution.includes(filter)}
               onCheckedChange={(checked) =>
-                onResolutionChange(toggle(filters.resolution, filter, checked))
+                onResolutionChange((values) => toggle(values, filter, checked))
               }
             >
               {resolutionFilterLabels[filter]}
@@ -135,7 +138,9 @@ export function QuickFilters({
               id={`${id}-qf-codec-${String(filter)}`}
               disabled={disabled}
               checked={filters.codec.includes(filter)}
-              onCheckedChange={(checked) => onCodecChange(toggle(filters.codec, filter, checked))}
+              onCheckedChange={(checked) =>
+                onCodecChange((values) => toggle(values, filter, checked))
+              }
             >
               {codecFilterLabels[filter]}
             </CheckboxField>

@@ -131,13 +131,13 @@ for (const surface of ["search", "movie"]) {
       );
       const direct = surface === "search";
       await page.goto(direct ? "/search?q=alpha" : "/movies");
-      await page
+      const send = page
         .getByRole("button", {
           name: direct ? "send to put.io" : "Download top result for Synthetic Feature Alpha",
           exact: true,
         })
-        .first()
-        .click();
+        .first();
+      await send.click();
       await expect(
         page.getByText(
           outcome === "unknown"
@@ -145,6 +145,7 @@ for (const surface of ["search", "movie"]) {
             : /invalid transfer link/i,
         ),
       ).toBeVisible();
+      if (!direct && outcome === "unknown") await expect(send).toBeDisabled();
     });
   }
 }

@@ -88,7 +88,7 @@ export function SettingsPanel() {
           resetDisabled={configQuery.isPlaceholderData || saveMutation.isPending}
           effective={effective}
           persistPatch={persistPatch}
-          disabled={disabled}
+          disabled={disabled || configQuery.isPlaceholderData}
         />
         <SettingsTwoColumnGrid>
           <SearchResultDisplayBehaviorSection effective={effective} persistPatch={persistPatch} />

@@ -723,6 +723,33 @@ test.describe("settings", () => {
     await expect(authenticatedPage.getByRole("button", { name: "get add-on link" })).toBeVisible();
   });
 
+  test("header settings can restart a search with no trackers", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      baseSettingsMethods({
+        GetUserSettings: userSettings({ disabledIndexerIds: ["yts"] }),
+        Search: searchResponse("ubuntu", [searchResult({ title: "Ubuntu 1080p" })]),
+      }),
+    );
+    let enabled = false;
+    await page.route("**/chill.v4.UserService/GetIndexers", (route) =>
+      route.fulfill({ json: indexersResponse([indexer({ enabled })]) }),
+    );
+    await page.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
+      const settings = readSubmittedSettings(route) as RequestSettingsPayload;
+      enabled = !settings.search?.disabledIndexerIds?.includes("yts");
+      await route.fulfill({ json: settings });
+    });
+    await page.goto("/search?q=ubuntu");
+    await expect(page.getByText("no trackers enabled.")).toBeVisible();
+    await page.getByRole("button", { name: "settings", exact: true }).click();
+    await page.getByRole("checkbox", { name: "YTS" }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
+    await expect(page.getByText("Ubuntu 1080p")).toBeVisible();
+  });
+
   test("toggling indexer checkbox saves disabled indexer ids", async ({
     authenticatedPage,
     mockRpc,

@@ -31,7 +31,7 @@ import { combineQueries } from "@/queries/combine";
 import { useIndexersQuery } from "@/queries/indexers";
 import { useSearchQueries } from "@/queries/search";
 import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
-import { useSaveSettings, useSettingsQuery, whenRememberingFilters } from "@/queries/settings";
+import { useSettingsQuery } from "@/queries/settings";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
 
 const routeApi = getRouteApi("/search");
@@ -45,24 +45,16 @@ export function SearchPage() {
 
   const configQuery = useSettingsQuery();
   const indexersQuery = useIndexersQuery();
-  const appSettings = useMemo(
-    () => (configQuery.data ? toChillSettings(configQuery.data) : undefined),
-    [configQuery.data],
-  );
   const {
     filters,
-    setCodec,
+    settings: appSettings,
+    save: saveConfigMutation,
     setResolution,
+    setCodec,
     setSort: setLocalSort,
-  } = useSearchFilters(appSettings, submittedQuery);
-  const saveConfigMutation = useSaveSettings();
+    clearFilters,
+  } = useSearchFilters(configQuery, submittedQuery);
   const [groupReleases, setGroupReleases] = useGroupReleases();
-
-  function patchConfig(patch: Partial<ChillSettings>) {
-    whenRememberingFilters(configQuery, () =>
-      saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch)),
-    );
-  }
 
   const enabledIndexers = useMemo(() => {
     const disabled = new Set(appSettings?.disabledIndexerIds ?? []);
@@ -150,23 +142,14 @@ export function SearchPage() {
     return "empty";
   })();
 
-  function clearFilters() {
-    setResolution([]);
-    setCodec([]);
-    patchConfig({ resolutionFilters: [], codecFilters: [] });
-  }
-
   function setSort(nextSortBy: ChillSettings["sortBy"]) {
-    if (filters.sortBy === nextSortBy) {
-      const nextDirection =
-        filters.sortDirection === SortDirection.ASC ? SortDirection.DESC : SortDirection.ASC;
-      setLocalSort({ sortBy: nextSortBy, sortDirection: nextDirection });
-      patchConfig({ sortDirection: nextDirection });
-      return;
-    }
-    const nextDirection = defaultSortDirection(nextSortBy);
+    const nextDirection =
+      filters.sortBy === nextSortBy
+        ? filters.sortDirection === SortDirection.ASC
+          ? SortDirection.DESC
+          : SortDirection.ASC
+        : defaultSortDirection(nextSortBy);
     setLocalSort({ sortBy: nextSortBy, sortDirection: nextDirection });
-    patchConfig({ sortBy: nextSortBy, sortDirection: nextDirection });
   }
 
   if (!auth.isAuthenticated) {
@@ -302,9 +285,7 @@ export function SearchPage() {
               disabled={saveConfigMutation.isPending}
               pending={false}
               persistPatch={(patch) =>
-                saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch), {
-                  onSuccess: () => void indexersQuery.refetch(),
-                })
+                saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch))
               }
             />
           </SettingsModal>
@@ -332,18 +313,9 @@ export function SearchPage() {
             className="lg:px-2.5"
             filters={filters}
             disabled={combined.status !== "success"}
-            onResolutionChange={(next) => {
-              setResolution(next);
-              patchConfig({ resolutionFilters: next });
-            }}
-            onCodecChange={(next) => {
-              setCodec(next);
-              patchConfig({ codecFilters: next });
-            }}
-            onSortChange={(next) => {
-              setLocalSort(next);
-              patchConfig({ sortBy: next.sortBy, sortDirection: next.sortDirection });
-            }}
+            onResolutionChange={setResolution}
+            onCodecChange={setCodec}
+            onSortChange={setLocalSort}
             groupReleases={{ enabled: groupReleases, onChange: setGroupReleases }}
           />
         ) : null}

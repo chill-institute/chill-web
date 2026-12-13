@@ -1,7 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import type { ChillSettings } from "@/lib/types";
-import { SortBy, SortDirection } from "@/lib/types";
+import {
+  applyChillSettingsPatch,
+  SortBy,
+  SortDirection,
+  toChillSettings,
+  type ChillSettings,
+} from "@/lib/types";
+import { useSaveSettings, type useSettingsQuery, whenRememberingFilters } from "@/queries/settings";
 
 export type FilterState = {
   resolution: ChillSettings["resolutionFilters"];
@@ -57,23 +63,53 @@ export function filterStateForSearch(
   };
 }
 
-export function useSearchFilters(settingsData: ChillSettings | undefined, searchKey = "") {
-  const [local, setLocal] = useState<(DirtyQuickFilters & { saved?: ChillSettings }) | null>(null);
-  if (local && (local.searchKey !== searchKey || (local.saved && local.saved !== settingsData)))
+export function useSearchFilters(query: ReturnType<typeof useSettingsQuery>, searchKey: string) {
+  const settings = useMemo(
+    () => (query.data ? toChillSettings(query.data) : undefined),
+    [query.data],
+  );
+  const save = useSaveSettings();
+  const loading = query.isPending || query.isPlaceholderData;
+  const [local, setLocal] = useState<
+    (DirtyQuickFilters & { saved?: ChillSettings; pending: boolean }) | null
+  >(null);
+  if (
+    local &&
+    (local.searchKey !== searchKey ||
+      (local.saved && local.saved !== settings) ||
+      (local.pending && !loading && settings?.rememberQuickFilters))
+  )
     setLocal(null);
-  const filters = filterStateForSearch(settingsData, searchKey, local);
-  function change(patch: Omit<DirtyQuickFilters, "searchKey">) {
+  const filters = filterStateForSearch(settings, searchKey, local);
+  function change(
+    patch: Omit<DirtyQuickFilters, "searchKey">,
+    update: (current: ChillSettings) => Partial<ChillSettings>,
+  ) {
     setLocal((previous) => ({
       ...previous,
       searchKey,
-      saved: settingsData?.rememberQuickFilters ? settingsData : undefined,
+      pending: loading,
+      saved: !loading && settings?.rememberQuickFilters ? settings : undefined,
       ...patch,
     }));
+    whenRememberingFilters(query, () =>
+      save.mutate((current) => applyChillSettingsPatch(current, update(toChillSettings(current)))),
+    );
   }
   return {
     filters,
-    setResolution: (resolution: FilterState["resolution"]) => change({ resolution }),
-    setCodec: (codec: FilterState["codec"]) => change({ codec }),
-    setSort: (sort: LocalSortPatch) => change({ sort }),
+    settings,
+    save,
+    setResolution: (update: (values: FilterState["resolution"]) => FilterState["resolution"]) =>
+      change({ resolution: update(filters.resolution) }, (current) => ({
+        resolutionFilters: update(current.resolutionFilters),
+      })),
+    setCodec: (update: (values: FilterState["codec"]) => FilterState["codec"]) =>
+      change({ codec: update(filters.codec) }, (current) => ({
+        codecFilters: update(current.codecFilters),
+      })),
+    setSort: (sort: LocalSortPatch) => change({ sort }, () => sort),
+    clearFilters: () =>
+      change({ resolution: [], codec: [] }, () => ({ resolutionFilters: [], codecFilters: [] })),
   };
 }
