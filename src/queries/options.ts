@@ -26,7 +26,7 @@ export function indexersQueryOptionsForApi(api: ReturnType<typeof createApi>) {
     queryKey: INDEXERS_QUERY_KEY,
     queryFn: async ({ signal }) => {
       const indexers = await api.getIndexers(signal);
-      writeCachedIndexers(indexers);
+      if (!signal.aborted) writeCachedIndexers(indexers);
       return indexers;
     },
     staleTime: FIVE_MINUTES,

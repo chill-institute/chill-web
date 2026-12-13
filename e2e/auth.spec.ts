@@ -304,12 +304,21 @@ test.describe("Chilly token page", () => {
 test.describe("sign-out", () => {
   test("clears auth and redirects to sign-in", async ({ authenticatedPage, mockRpc }) => {
     await mockRpc({});
+    await authenticatedPage.addInitScript(() => {
+      if (location.pathname !== "/sign-out") return;
+      localStorage.setItem("chill.user-settings.v1", "previous settings");
+      localStorage.setItem("chill.indexers", "previous trackers");
+    });
     await authenticatedPage.goto("/sign-out");
 
     await authenticatedPage.waitForURL("**/sign-in**");
     expect(
-      await authenticatedPage.evaluate(() => window.localStorage.getItem("chill.auth_token")),
-    ).toBeNull();
+      await authenticatedPage.evaluate(() =>
+        ["chill.auth_token", "chill.user-settings.v1", "chill.indexers"].map((key) =>
+          localStorage.getItem(key),
+        ),
+      ),
+    ).toEqual([null, null, null]);
   });
 
   test("passes error parameter through to sign-in", async ({ authenticatedPage, mockRpc }) => {

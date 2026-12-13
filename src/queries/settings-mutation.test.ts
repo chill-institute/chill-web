@@ -133,6 +133,67 @@ describe("settings mutation cache helpers", () => {
     expect(writeCachedSettings).not.toHaveBeenCalled();
   });
 
+  it("preserves both edits when the first save starts without cached settings", async () => {
+    const queryClient = new QueryClient();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const api = {
+      getUserSettings: async () => completeSettings(0n),
+      saveUserSettings: vi.fn(async (next: UserSettings) => {
+        await gate;
+        return next;
+      }),
+    };
+    const save = (update: SettingsSave) =>
+      executeUserSettingsMutation({
+        api,
+        queryClient,
+        update,
+        writeCachedSettings: vi.fn(),
+      });
+    const first = save((current) => applyChillSettingsPatch(current, { filterNastyResults: true }));
+    await vi.waitFor(() => expect(api.saveUserSettings).toHaveBeenCalledOnce());
+    const second = save((current) =>
+      applyChillSettingsPatch(current, { rememberQuickFilters: true }),
+    );
+    await vi.waitFor(() =>
+      expect(queryClient.getMutationCache().getAll()[1]?.state.isPaused).toBe(true),
+    );
+    release();
+    const [, saved] = await Promise.all([first, second]);
+    expect(saved.search).toMatchObject({ filterNastyResults: true, rememberQuickFilters: true });
+  });
+
+  it("ignores a save that finishes after an account switch", async () => {
+    const client = new QueryClient();
+    const nextAccount = completeSettings(37n);
+    const writeCachedSettings = vi.fn();
+    let token = "first";
+    vi.stubGlobal("window", { localStorage: { getItem: () => token } });
+    try {
+      await executeUserSettingsMutation({
+        api: {
+          getUserSettings: async () => completeSettings(0n),
+          saveUserSettings: async (next) => {
+            token = "second";
+            client.clear();
+            client.setQueryData(USER_SETTINGS_QUERY_KEY, nextAccount);
+            return next;
+          },
+        },
+        queryClient: client,
+        update: () => completeSettings(1n),
+        writeCachedSettings,
+      });
+      expect(client.getQueryData(USER_SETTINGS_QUERY_KEY)).toEqual(nextAccount);
+      expect(writeCachedSettings).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("serializes imperative settings mutations on the shared scope", async () => {
     const initial = completeSettings(0n);
     const queryClient = createQueryClientHarness(initial);

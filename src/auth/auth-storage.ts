@@ -8,6 +8,13 @@ import {
   UNKNOWN_AUTH_ERROR,
 } from "@/api/auth-errors";
 
+import {
+  USER_SETTINGS_STORAGE_KEY,
+  LEGACY_SEARCH_SETTINGS_STORAGE_KEY,
+  LEGACY_CATALOG_SETTINGS_STORAGE_KEY,
+  INDEXERS_STORAGE_KEY,
+} from "@/queries/settings-storage";
+
 const AUTH_TOKEN_STORAGE_KEY = "chill.auth_token";
 const AUTH_CALLBACK_STORAGE_KEY = "chill.auth_callback";
 const AUTH_CALLBACK_FAILURE_STORAGE_KEY = "chill.auth_callback_failure";
@@ -86,7 +93,19 @@ function readStoredToken() {
   return token.length > 0 ? token : null;
 }
 
+function clearAccountCache() {
+  for (const key of [
+    USER_SETTINGS_STORAGE_KEY,
+    LEGACY_SEARCH_SETTINGS_STORAGE_KEY,
+    LEGACY_CATALOG_SETTINGS_STORAGE_KEY,
+    INDEXERS_STORAGE_KEY,
+  ]) {
+    removeStorageItem("localStorage", key);
+  }
+}
+
 function storeAuthToken(token: string) {
+  if (readStoredToken() !== token) clearAccountCache();
   return (
     writeStorageItem("localStorage", AUTH_TOKEN_STORAGE_KEY, token) && readStoredToken() === token
   );
@@ -108,6 +127,7 @@ function consumePendingCallbackURL() {
 }
 
 function clearStoredAuthState() {
+  clearAccountCache();
   removeStorageItem("localStorage", AUTH_TOKEN_STORAGE_KEY);
   removeStorageItem("sessionStorage", AUTH_CALLBACK_STORAGE_KEY);
   removeStorageItem("sessionStorage", AUTH_CALLBACK_FAILURE_STORAGE_KEY);
