@@ -10,6 +10,7 @@ type Info = Partial<{
   season: number;
   episode: number;
   episodeEnd: number;
+  part: number;
   resolution: string;
   codec: string;
 }>;
@@ -27,6 +28,66 @@ const ids = (groups: ReturnType<typeof groupSearchResults>) =>
   groups.map((group) => group.releases.map((release) => release.id));
 
 describe("groupSearchResults", () => {
+  it("does not let a missing IMDb ID bridge conflicting titles in either order", () => {
+    const film = { title: "Sample", year: 2026 };
+    const rows = [
+      { ...result("a", film), imdbId: "tt1234567" },
+      result("unknown", film),
+      { ...result("b", film), imdbId: "tt7654321" },
+      { ...result("c", film), imdbId: "tt1234567" },
+    ];
+    for (const order of [rows, rows.toReversed()]) {
+      const groups = groupSearchResults(order);
+      expect(groups[0].releases).toEqual(order.filter((row) => row.imdbId === "tt1234567"));
+      expect(groups.slice(1).map((group) => group.releases.length)).toEqual([1, 1]);
+      expect(groups.flatMap((group) => group.releases)).toHaveLength(order.length);
+    }
+    expect(ids(groupSearchResults(rows.slice(0, 2)))).toEqual([["a", "unknown"]]);
+  });
+
+  it("keeps untranslated episode markers apart from title-only film matches", () => {
+    const film = { title: "Sample", year: 2099 };
+    const rows = ["Cap.101", "Cap 108", "Cap.102-103"].map((marker) => ({
+      ...result(marker, film),
+      title: `Sample 2099 [HDTV 720p][${marker}]`,
+    }));
+    expect(ids(groupSearchResults([...rows, result("film", film)]))).toEqual([
+      ["Cap.101"],
+      ["Cap 108"],
+      ["Cap.102-103"],
+      ["film"],
+    ]);
+  });
+
+  it("keeps collections and noncontiguous episodes out of narrower groups", () => {
+    const pack = { title: "Sample", season: 1 };
+    const episode = { ...pack, episode: 2 };
+    expect(
+      ids(
+        groupSearchResults([
+          { ...result("collection", pack), title: "Sample.S01-S04.1080p" },
+          result("pack", pack),
+          { ...result("bundle", episode), title: "Sample.S01E02E05.720p" },
+          result("episode", episode),
+          result("alternate", episode),
+        ]),
+      ),
+    ).toEqual([["episode", "alternate"], ["collection"], ["pack"], ["bundle"]]);
+  });
+
+  it("separates numbered parts with the same parsed title and year", () => {
+    const film = { title: "Sample", year: 2026 };
+    expect(
+      ids(
+        groupSearchResults([
+          result("one", { ...film, part: 1 }),
+          result("two", { ...film, part: 2 }),
+          result("one-alt", { ...film, part: 1 }),
+        ]),
+      ),
+    ).toEqual([["one", "one-alt"], ["two"]]);
+  });
+
   it("merges releases of one episode and keeps a same-named film apart", () => {
     const groups = groupSearchResults([
       result("ep-1080", { title: "Sample Show", season: 3, episode: 1, resolution: "1080p" }),
