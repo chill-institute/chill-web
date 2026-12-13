@@ -276,10 +276,7 @@ function MoviesContent({ query, source, sort, onPickAnotherSource }: MoviesConte
       if (movies.data.movies.length === 0) {
         if (movies.isFetching) return <PosterGridSkeleton tab="movies" />;
         return (
-          <EmptyState
-            message="couldn't fetch any movies from the selected source, please try another one."
-            onTryAnother={onPickAnotherSource}
-          />
+          <EmptyState message="No movies from this source." onTryAnother={onPickAnotherSource} />
         );
       }
       return (
@@ -337,10 +334,7 @@ function TVShowsContent({ query, source, sort, onPickAnotherSource }: TVShowsCon
       if (shows.data.shows.length === 0) {
         if (shows.isFetching) return <PosterGridSkeleton tab="tv-shows" />;
         return (
-          <EmptyState
-            message="couldn't fetch any tv shows from the selected source, please try another one."
-            onTryAnother={onPickAnotherSource}
-          />
+          <EmptyState message="No TV shows from this source." onTryAnother={onPickAnotherSource} />
         );
       }
       return (
