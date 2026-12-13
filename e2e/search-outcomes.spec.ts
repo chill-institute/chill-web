@@ -121,25 +121,44 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
       await expect(page).toHaveURL(/q=The\+Matrix$/);
     });
 
-    test("clear saved filters restores rows", async ({ authenticatedPage: page, mockRpc }) => {
-      await mockRpc({
-        ...methods,
-        GetUserSettings: userSettings({
-          searchResultDisplayBehavior: mode,
-          rememberQuickFilters: true,
-          resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
-          codecFilters: [CodecFilter.X265],
-        }),
-        Search: match,
+    for (const rememberQuickFilters of [false, true])
+      test(`clear filters restores rows (remember: ${rememberQuickFilters})`, async ({
+        authenticatedPage: page,
+        mockRpc,
+      }) => {
+        await mockRpc({
+          ...methods,
+          GetUserSettings: userSettings({
+            searchResultDisplayBehavior: mode,
+            rememberQuickFilters,
+            resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+            codecFilters: [CodecFilter.X265],
+          }),
+          Search: match,
+        });
+        let saves = 0;
+        await page.route("**/chill.v4.UserService/SaveUserSettings", (route) => {
+          saves++;
+          return fulfillSubmittedSettings(route);
+        });
+        await page.goto("/search?q=ubuntu");
+        await expect(page.getByText("Those filters")).toBeVisible();
+        await expect(page.getByText(matrix)).toBeHidden();
+        await page.getByRole("button", { name: "clear filters" }).click();
+        await expect(page.getByText(title)).toBeVisible();
+        await expect(page).toHaveURL(/q=ubuntu$/);
+        await page.getByRole("textbox", { name: "Search query" }).fill("another");
+        await page.getByRole("button", { name: "and chill" }).click();
+        await expect(page).toHaveURL(/q=another$/);
+        const clear = page.getByRole("button", { name: "clear filters" });
+        if (!rememberQuickFilters) {
+          await expect(clear).toBeVisible();
+          await clear.click();
+        }
+        await expect(page.getByText(title)).toBeVisible();
+        await expect(clear).toBeHidden();
+        expect(saves).toBe(rememberQuickFilters ? 1 : 0);
       });
-      await page.route("**/chill.v4.UserService/SaveUserSettings", fulfillSubmittedSettings);
-      await page.goto("/search?q=ubuntu");
-      await expect(page.getByText("Those filters")).toBeVisible();
-      await expect(page.getByText(matrix)).toBeHidden();
-      await page.getByRole("button", { name: "clear filters" }).click();
-      await expect(page.getByText(title)).toBeVisible();
-      await expect(page).toHaveURL(/q=ubuntu$/);
-    });
 
     test("retry when no trackers are available", async ({ authenticatedPage: page, mockRpc }) => {
       await mockRpc({ ...methods, Search: match });

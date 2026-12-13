@@ -54,6 +54,7 @@ describe("resetChillSettings", () => {
     const settings = create(UserSettingsSchema, {
       search: create(SearchSettingsSchema, {
         sortBy: SortBy.SIZE,
+        disabledIndexerIds: ["off"],
       }),
       catalog: create(CatalogSettingsSchema, {
         moviesSource: MoviesSource.YTS,
@@ -64,6 +65,7 @@ describe("resetChillSettings", () => {
     const out = resetChillSettings(settings);
 
     expect(out.search?.sortBy).toBe(SortBy.SEEDERS);
+    expect(out.search?.disabledIndexerIds).toEqual(["off"]);
     expect(out.catalog?.moviesSource).toBe(MoviesSource.YTS);
     expect(out.download?.folderId).toBe(42n);
   });

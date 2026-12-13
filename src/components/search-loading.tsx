@@ -9,7 +9,7 @@ function SearchResultCardLoading() {
     <div className="border-border-strong bg-surface mb-4 overflow-hidden rounded border">
       <div className="px-6 py-5">
         <Skeleton className="h-[2.45rem] w-full" />
-        <div className="border-border-strong my-3 flex min-h-15 flex-wrap items-center gap-x-3 gap-y-1.5 border-y py-2.5">
+        <div className="border-border-faint my-3 flex min-h-15 flex-wrap items-center gap-x-3 gap-y-1.5 border-y py-2.5">
           {metaSkeletonSlots.map((slot) => (
             <Skeleton key={slot} className="h-3 w-14" />
           ))}

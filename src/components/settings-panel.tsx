@@ -24,6 +24,8 @@ import { SettingsTwoColumnGrid } from "./settings-panel/settings-two-column-grid
 import { ThemeSection } from "./settings-panel/theme-section";
 import type { ChillSettings, UserSettings } from "@/lib/types";
 
+const resetSearch = writeSmartSearch(resetChillSettings);
+
 export function SettingsPanel() {
   const auth = useAuth();
   const { theme, setTheme, systemDark } = useTheme();
@@ -46,9 +48,17 @@ export function SettingsPanel() {
     saveMutation.mutate(patch.smartSearch === undefined ? update : writeSmartSearch(update));
   };
 
+  const beforeReset =
+    saveMutation.isSuccess && saveMutation.variables === resetSearch
+      ? saveMutation.context?.previousSettings?.search
+      : undefined;
   const resetSettings = () => {
-    if (!configQuery.data) return;
-    saveMutation.mutate(writeSmartSearch(resetChillSettings));
+    if (!configQuery.data || configQuery.isPlaceholderData || saveMutation.isPending) return;
+    saveMutation.mutate(
+      beforeReset
+        ? writeSmartSearch((settings) => resetChillSettings(settings, beforeReset))
+        : resetSearch,
+    );
   };
 
   if (!auth.isAuthenticated) {
@@ -65,7 +75,7 @@ export function SettingsPanel() {
     <div className="flex flex-col gap-6" aria-busy={configQuery.isPending}>
       <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
         <SettingsTwoColumnGrid>
-          <AccountSection profileQuery={profileQuery} onReset={resetSettings} />
+          <AccountSection profileQuery={profileQuery} />
           <DownloadFolderSection
             effective={effective}
             downloadFolderQuery={downloadFolderQuery}
@@ -73,10 +83,17 @@ export function SettingsPanel() {
           />
         </SettingsTwoColumnGrid>
         <SearchSettingsSection
+          onReset={resetSettings}
+          canUndo={!!beforeReset}
+          resetDisabled={configQuery.isPlaceholderData || saveMutation.isPending}
           effective={effective}
           persistPatch={persistPatch}
           disabled={disabled}
         />
+        <SettingsTwoColumnGrid>
+          <SearchResultDisplayBehaviorSection effective={effective} persistPatch={persistPatch} />
+          <SearchResultTitleBehaviorSection effective={effective} persistPatch={persistPatch} />
+        </SettingsTwoColumnGrid>
         <IndexersSection
           disabled={disabled}
           effective={effective}
@@ -84,10 +101,6 @@ export function SettingsPanel() {
           persistPatch={persistPatch}
           pending={indexersQuery.isPending}
         />
-        <SettingsTwoColumnGrid>
-          <SearchResultDisplayBehaviorSection effective={effective} persistPatch={persistPatch} />
-          <SearchResultTitleBehaviorSection effective={effective} persistPatch={persistPatch} />
-        </SettingsTwoColumnGrid>
       </fieldset>
       {saveMutation.error ? <UserErrorAlert error={saveMutation.error} /> : null}
       <ThemeSection theme={theme} setTheme={setTheme} systemDark={systemDark} />

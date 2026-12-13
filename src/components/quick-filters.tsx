@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { CheckboxField } from "@/ui/components/checkbox-field";
 import { NativeSelect } from "@/ui/components/ui/native-select";
 import { cn } from "@/ui/lib/cn";
@@ -31,8 +32,8 @@ type Props = {
 // Each option pins both a field and a direction; both directions are offered so the
 // select can always represent (and switch between) the sorts it exposes.
 const sortOptions = [
-  { label: "↓ peers", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.DESC },
-  { label: "↑ peers", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.ASC },
+  { label: "↓ seeders", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.DESC },
+  { label: "↑ seeders", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.ASC },
   { label: "↓ size", sortBy: SortBy.SIZE, sortDirection: SortDirection.DESC },
   { label: "↑ size", sortBy: SortBy.SIZE, sortDirection: SortDirection.ASC },
   { label: "↓ age", sortBy: SortBy.UPLOADED_AT, sortDirection: SortDirection.DESC },
@@ -90,6 +91,7 @@ export function QuickFilters({
   inlineOnDesktop = false,
   disabled = false,
 }: Props) {
+  const id = useId();
   const activeSortValue = sortOptionValue(filters.sortBy, filters.sortDirection);
 
   return (
@@ -106,7 +108,7 @@ export function QuickFilters({
           {resolutionOrder.map((filter) => (
             <CheckboxField
               key={String(filter)}
-              id={`qf-res-${String(filter)}`}
+              id={`${id}-qf-res-${String(filter)}`}
               disabled={disabled}
               checked={filters.resolution.includes(filter)}
               onCheckedChange={(checked) =>
@@ -130,7 +132,7 @@ export function QuickFilters({
           {codecOrder.map((filter) => (
             <CheckboxField
               key={String(filter)}
-              id={`qf-codec-${String(filter)}`}
+              id={`${id}-qf-codec-${String(filter)}`}
               disabled={disabled}
               checked={filters.codec.includes(filter)}
               onCheckedChange={(checked) => onCodecChange(toggle(filters.codec, filter, checked))}
@@ -140,69 +142,78 @@ export function QuickFilters({
           ))}
         </FilterGroup>
 
-        {groupReleases ? (
-          <>
-            <span
-              aria-hidden="true"
-              className={cn(
-                "bg-border-hairline hidden h-3.5 w-px",
-                inlineOnDesktop ? "md:block" : "@2xl:block",
-              )}
-            />
-            <CheckboxField
-              id="qf-group-releases"
-              disabled={disabled}
-              checked={groupReleases.enabled}
-              onCheckedChange={groupReleases.onChange}
-            >
-              group releases
-              <span className="border-border-hairline text-fg-3 ml-1 rounded-xs border px-1 text-2xs leading-4">
-                beta
-              </span>
-            </CheckboxField>
-          </>
-        ) : null}
-
         <div
-          className={cn(
-            "hidden",
-            inlineOnDesktop ? "md:block md:flex-1" : "@2xl:block @2xl:flex-1",
-          )}
-        />
-
-        <div className="flex items-center gap-3">
-          <span
-            className={cn(
-              "text-fg-3 w-20 shrink-0 text-sm",
-              inlineOnDesktop ? "md:w-auto" : "@2xl:w-auto",
-            )}
-          >
-            sort by
-          </span>
-          <NativeSelect
-            disabled={disabled}
-            aria-label="Sort results"
-            wrapperClassName="w-32"
-            size="xs"
-            value={activeSortValue}
-            onChange={(event) => {
-              const option = sortOptions.find(
-                (o) => sortOptionValue(o.sortBy, o.sortDirection) === event.target.value,
-              );
-              if (option) {
-                onSortChange({ sortBy: option.sortBy, sortDirection: option.sortDirection });
-              }
-            }}
-          >
-            {sortOptions.map((option) => (
-              <option
-                key={option.label}
-                value={sortOptionValue(option.sortBy, option.sortDirection)}
+          className={
+            groupReleases
+              ? "flex flex-col items-start gap-3 @min-[19rem]:flex-row @min-[19rem]:flex-wrap @min-[19rem]:items-center @min-[19rem]:justify-between @2xl:contents"
+              : "contents"
+          }
+        >
+          {groupReleases ? (
+            <>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "bg-border-hairline hidden h-3.5 w-px",
+                  inlineOnDesktop ? "md:block" : "@2xl:block",
+                )}
+              />
+              <CheckboxField
+                id="qf-group-releases"
+                disabled={disabled}
+                checked={groupReleases.enabled}
+                onCheckedChange={groupReleases.onChange}
               >
-                {option.label}
-              </option>
-            ))}
-          </NativeSelect>
+                group releases
+              </CheckboxField>
+            </>
+          ) : null}
+
+          <div
+            className={cn(
+              "hidden",
+              inlineOnDesktop ? "md:block md:flex-1" : "@2xl:block @2xl:flex-1",
+            )}
+          />
+
+          <div
+            className={
+              groupReleases ? "flex items-center gap-2 @2xl:gap-3" : "flex items-center gap-3"
+            }
+          >
+            <span
+              className={cn(
+                "text-fg-3 w-20 shrink-0 text-sm",
+                groupReleases ? "w-auto" : inlineOnDesktop ? "md:w-auto" : "@2xl:w-auto",
+              )}
+            >
+              sort by
+            </span>
+            <NativeSelect
+              disabled={disabled}
+              aria-label="Sort results"
+              wrapperClassName={groupReleases ? "w-28 @2xl:w-32" : "w-32"}
+              size="xs"
+              value={activeSortValue}
+              onChange={(event) => {
+                const option = sortOptions.find(
+                  (o) => sortOptionValue(o.sortBy, o.sortDirection) === event.target.value,
+                );
+                if (option) {
+                  onSortChange({ sortBy: option.sortBy, sortDirection: option.sortDirection });
+                }
+              }}
+            >
+              {sortOptions.map((option) => (
+                <option
+                  key={option.label}
+                  value={sortOptionValue(option.sortBy, option.sortDirection)}
+                >
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
         </div>
       </div>
     </div>

@@ -29,9 +29,8 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
   const settings = useSettingsQuery().data;
   const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const remember = settings?.search?.rememberQuickFilters ?? false;
-  const resolutionPref = remember ? (settings?.search?.resolutionFilters ?? []) : [];
-  const codecPref = remember ? (settings?.search?.codecFilters ?? []) : [];
+  const resolutionPref = settings?.search?.resolutionFilters ?? [];
+  const codecPref = settings?.search?.codecFilters ?? [];
 
   function preferenceLabel(): string {
     const res =

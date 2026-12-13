@@ -640,13 +640,14 @@ test.describe("settings", () => {
     await expect(alert).toBeHidden({ timeout: 5000 });
   });
 
-  test("reset settings restores search defaults and preserves download folder", async ({
+  test("reset search preferences and undo preserve trackers, download folder and catalog", async ({
     authenticatedPage,
     mockRpc,
   }) => {
     let settingsState = userSettings({
       catalog: { moviesSource: MoviesSource.YTS },
       download: { folderId: 42n },
+      disabledIndexerIds: ["rarbg"],
       filterNastyResults: false,
       rememberQuickFilters: true,
     });
@@ -678,13 +679,22 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
-    await settingsPage(authenticatedPage).getByRole("button", { name: "reset settings" }).click();
+    await settingsPage(authenticatedPage)
+      .getByRole("button", { name: "reset search preferences" })
+      .click();
 
     await expect.poll(() => savedSettings?.search?.filterNastyResults).toBe(true);
     expect(savedSettings?.search?.rememberQuickFilters ?? false).toBe(false);
     expect(String(savedSettings?.download?.folderId)).toBe("42");
     expect(savedSettings?.catalog?.moviesSource).toBe("MOVIES_SOURCE_YTS");
     expect(savedSettings?.search?.smartSearch).toBe(false);
+    expect(savedSettings?.search?.disabledIndexerIds).toEqual(["rarbg"]);
+    await settingsPage(authenticatedPage).getByRole("button", { name: "undo reset" }).click();
+    await expect.poll(() => savedSettings?.search?.rememberQuickFilters).toBe(true);
+    expect(savedSettings?.search?.filterNastyResults ?? false).toBe(false);
+    expect(savedSettings?.search?.disabledIndexerIds).toEqual(["rarbg"]);
+    expect(String(savedSettings?.download?.folderId)).toBe("42");
+    expect(savedSettings?.catalog?.moviesSource).toBe("MOVIES_SOURCE_YTS");
   });
 
   test("sign-out link navigates to sign-out page", async ({ authenticatedPage, mockRpc }) => {
@@ -814,7 +824,7 @@ test.describe("settings", () => {
     await expect.poll(() => saveCalls).toBe(1);
 
     const noSeedersCheckbox = settingsPage(authenticatedPage).getByRole("checkbox", {
-      name: "Hide results with no peers",
+      name: "hide results with no seeders",
     });
     await expect(noSeedersCheckbox).toHaveAttribute("aria-checked", "false");
 
@@ -966,7 +976,7 @@ test.describe("settings", () => {
     server.readsFail = true;
 
     await settingsPage(authenticatedPage)
-      .getByRole("checkbox", { name: "Hide results with no peers" })
+      .getByRole("checkbox", { name: "hide results with no seeders" })
       .click();
 
     await expect.poll(() => server.savedSearches.length).toBe(1);
@@ -975,7 +985,9 @@ test.describe("settings", () => {
       .poll(() => cachedSearchSettings(authenticatedPage))
       .toMatchObject({ filterResultsWithNoSeeders: true, smartSearch: true });
     await expect(
-      settingsPage(authenticatedPage).getByRole("checkbox", { name: "Hide results with no peers" }),
+      settingsPage(authenticatedPage).getByRole("checkbox", {
+        name: "hide results with no seeders",
+      }),
     ).toHaveAttribute("aria-checked", "true");
     await expect(smartSearch).toHaveAttribute("aria-checked", "true");
   });
@@ -1132,7 +1144,7 @@ test.describe("settings", () => {
       name: "Try to filter out nasty stuff",
     });
     const noSeedersCheckbox = settingsPage(authenticatedPage).getByRole("checkbox", {
-      name: "Hide results with no peers",
+      name: "hide results with no seeders",
     });
     await expect(nastyCheckbox).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
     const readsBeforeSaves = settingsReads;
@@ -1148,64 +1160,86 @@ test.describe("settings", () => {
     expect(settingsReads).toBe(readsBeforeSaves);
   });
 
-  test("search preferences bar persists resolution and sort", async ({
-    authenticatedPage,
+  test("saved defaults survive temporary filters, repeat queries and explicit remembering", async ({
+    authenticatedPage: page,
     mockRpc,
   }) => {
-    let settingsState = userSettings();
-    const savedSearches: NonNullable<RequestSettingsPayload["search"]>[] = [];
-
-    await mockRpc(baseSettingsMethods({ GetUserSettings: settingsState }));
-
-    await authenticatedPage.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(settingsState),
-      });
+    let state: unknown = userSettings({ disabledIndexerIds: ["rarbg"] });
+    const writes: unknown[] = [];
+    await mockRpc(
+      baseSettingsMethods({
+        Search: searchResponse("movie", [
+          searchResult({ id: "one", title: "Alpha 1080p x264", seeders: 4n }),
+          searchResult({ id: "two", title: "Beta 720p x265", seeders: 2n }),
+        ]),
+      }),
+    );
+    await page.route("**/chill.v4.UserService/GetUserSettings", (route) =>
+      route.fulfill({ json: state }),
+    );
+    await page.route("**/chill.v4.UserService/SaveUserSettings", (route) => {
+      state = readSubmittedSettings(route);
+      writes.push(state);
+      return route.fulfill({ json: state });
     });
-
-    await authenticatedPage.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
-      const body = route.request().postDataJSON() as { settings?: RequestSettingsPayload };
-      if (body.settings?.search) {
-        savedSearches.push(body.settings.search);
-      }
-      if (body.settings) {
-        settingsState = body.settings as typeof settingsState;
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(settingsState),
-      });
-    });
-
-    await authenticatedPage.goto("/settings");
-
-    const prefs = settingsPage(authenticatedPage).getByRole("group", { name: /quick filters/i });
-    await expect(prefs).toBeVisible({ timeout: 5000 });
-
-    // Choosing a resolution persists it and implies remembering.
-    await prefs.getByRole("checkbox", { name: "1080p" }).click();
-    await expect.poll(() => savedSearches.at(-1)?.rememberQuickFilters).toBe(true);
-    await expect
-      .poll(
-        () =>
-          (savedSearches.at(-1) as { resolutionFilters?: unknown[] }).resolutionFilters?.length ??
-          0,
-      )
-      .toBeGreaterThan(0);
-
-    // The sort pulldown persists the chosen field and direction.
-    await prefs.getByRole("combobox", { name: "Sort results" }).selectOption({ label: "↑ size" });
-    await expect
-      .poll(() => {
-        const search = savedSearches.at(-1) as { sortBy?: unknown; sortDirection?: unknown };
-        return [search?.sortBy, search?.sortDirection];
-      })
-      .toEqual(["SORT_BY_SIZE", "SORT_DIRECTION_ASC"]);
+    const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
+    const sort = page.getByRole("combobox", { name: "Sort results" });
+    const query = async (value: string) => {
+      await page.getByRole("textbox", { name: "Search query" }).fill(value);
+      await page.getByRole("button", { name: "and chill" }).click();
+      await expect(page).toHaveURL(new RegExp(`q=${value}$`));
+      await expect(sort).toBeEnabled();
+    };
+    await page.goto("/settings");
+    await box("1080p").click();
+    await box("x264").click();
+    await box("x264").click();
+    await sort.selectOption({ label: "↑ size" });
+    await expect.poll(() => writes.length).toBe(4);
+    for (const write of writes)
+      expect(write).not.toMatchObject({ search: { rememberQuickFilters: true } });
+    await expect(box("remember filters")).not.toBeChecked();
+    await page.goto("/search?q=movie");
+    await expect(box("1080p")).toBeChecked();
+    await expect(page.locator("table tbody tr")).toHaveCount(1);
+    await box("1080p").click();
+    await expect(page.locator("table tbody tr")).toHaveCount(2);
+    await sort.selectOption({ label: "↓ age" });
+    await expect(sort.locator("option:checked")).toHaveText("↓ age");
+    await query("show");
+    await expect(sort.locator("option:checked")).toHaveText("↑ size");
+    await expect(box("1080p")).toBeChecked();
+    await query("movie");
+    await expect(box("1080p")).toBeChecked();
+    await expect(sort.locator("option:checked")).toHaveText("↑ size");
+    expect(writes).toHaveLength(4);
+    await page.getByRole("button", { name: "settings", exact: true }).click();
+    const panel = settingsPage(page);
+    await expect(panel.getByRole("checkbox", { name: "1080p" })).toBeChecked();
+    await panel.getByText("1080p", { exact: true }).click();
+    await expect(panel.getByRole("checkbox", { name: "1080p" })).not.toBeChecked();
+    await panel.getByText("1080p", { exact: true }).click();
+    await expect.poll(() => writes.length).toBe(6);
+    await expect(panel.getByRole("checkbox", { name: "remember filters" })).not.toBeChecked();
+    await panel.getByRole("checkbox", { name: "remember filters" }).click();
+    await expect.poll(() => state).toMatchObject({ search: { rememberQuickFilters: true } });
+    await page.goto("/search?q=movie");
+    await expect(box("1080p")).toBeChecked();
+    await box("1080p").click();
+    await box("x265").click();
+    await page.locator("table thead button").filter({ hasText: "seeders" }).click();
+    await expect.poll(() => writes.length).toBe(10);
+    await page.goto("/settings");
+    await expect(box("1080p")).not.toBeChecked();
+    await expect(box("x265")).toBeChecked();
+    await expect(box("remember filters")).toBeChecked();
+    await expect(sort.locator("option:checked")).toHaveText("↓ seeders");
+    await box("remember filters").click();
+    await expect.poll(() => writes.length).toBe(11);
+    await page.reload();
+    await expect(box("remember filters")).not.toBeChecked();
+    await expect(box("x265")).toBeChecked();
   });
-
   test("theme select changes document theme", async ({ authenticatedPage, mockRpc }) => {
     await mockRpc(baseSettingsMethods());
     await authenticatedPage.goto("/settings");

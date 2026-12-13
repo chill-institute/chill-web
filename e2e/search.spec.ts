@@ -587,8 +587,20 @@ test.describe("search page", () => {
 
   test("mobile sort select offers both directions", async ({ authenticatedPage, mockRpc }) => {
     const results = [
-      searchResult({ id: "r1", title: "Zulu Movie 1080p", seeders: 500n, indexer: "yts" }),
-      searchResult({ id: "r2", title: "Alpha Movie 1080p", seeders: 10n, indexer: "yts" }),
+      searchResult({
+        id: "r1",
+        title: "Zulu Movie 1080p",
+        peers: 0n,
+        seeders: 500n,
+        indexer: "yts",
+      }),
+      searchResult({
+        id: "r2",
+        title: "Alpha Movie 1080p",
+        peers: 999n,
+        seeders: 10n,
+        indexer: "yts",
+      }),
       searchResult({ id: "r3", title: "Beta Movie 1080p", seeders: 50n, indexer: "yts" }),
     ];
 
@@ -607,20 +619,18 @@ test.describe("search page", () => {
 
     const rows = authenticatedPage.getByRole("list", { name: "Search results" }).locator("li");
     await expect(rows).toHaveCount(3);
-    // Default is most peers (descending).
     await expect(rows.nth(0)).toContainText("Zulu Movie 1080p");
     await expect(rows.nth(2)).toContainText("Alpha Movie 1080p");
 
     const sortSelect = authenticatedPage.getByRole("combobox", { name: "Sort results" });
-    await sortSelect.selectOption({ label: "↑ peers" });
+    await sortSelect.selectOption({ label: "↑ seeders" });
 
-    // Ascending: fewest peers first.
     await expect(rows.nth(0)).toContainText("Alpha Movie 1080p");
     await expect(rows.nth(1)).toContainText("Beta Movie 1080p");
     await expect(rows.nth(2)).toContainText("Zulu Movie 1080p");
 
     // Switching the same field back to descending still fires onChange.
-    await sortSelect.selectOption({ label: "↓ peers" });
+    await sortSelect.selectOption({ label: "↓ seeders" });
     await expect(rows.nth(0)).toContainText("Zulu Movie 1080p");
   });
 
@@ -883,7 +893,7 @@ test.describe("search page", () => {
     await expect(rows.first()).toContainText("Sample.Show.1941.DVDRip-GRP");
 
     const quickFilters = authenticatedPage.getByRole("group", { name: /quick filters/i });
-    await quickFilters.getByRole("checkbox", { name: /group releases/ }).check();
+    await quickFilters.getByRole("checkbox", { name: "group releases", exact: true }).check();
 
     const group = authenticatedPage.getByRole("button", { name: /Sample Show S03E01 2 releases/ });
     await expect(rows).toHaveCount(2);
@@ -897,7 +907,9 @@ test.describe("search page", () => {
     await expect(rows.nth(2)).toContainText("Sample.Show.S03E01.720p.WEB-GRP");
 
     await authenticatedPage.reload();
-    await expect(quickFilters.getByRole("checkbox", { name: /group releases/ })).toBeChecked();
+    await expect(
+      quickFilters.getByRole("checkbox", { name: "group releases", exact: true }),
+    ).toBeChecked();
     await expect(rows).toHaveCount(2);
   });
 
