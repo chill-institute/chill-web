@@ -48,8 +48,10 @@ function SearchSettingsSection({
         disabled={disabled}
         filters={filters}
         inlineOnDesktop
-        onResolutionChange={(resolutionFilters) => persistPatch({ resolutionFilters })}
-        onCodecChange={(codecFilters) => persistPatch({ codecFilters })}
+        onResolutionChange={(update) =>
+          persistPatch({ resolutionFilters: update(filters.resolution) })
+        }
+        onCodecChange={(update) => persistPatch({ codecFilters: update(filters.codec) })}
         onSortChange={(next) =>
           persistPatch({ sortBy: next.sortBy, sortDirection: next.sortDirection })
         }

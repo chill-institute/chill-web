@@ -4,6 +4,7 @@ import { useApi } from "@/auth/api-context";
 import { useAuth } from "@/auth/auth";
 import { invalidateDownloadFolder } from "@/auth/queries/download-folder";
 import type { UserSettings } from "@/lib/types";
+import { INDEXERS_QUERY_KEY } from "@/queries/keys";
 import { writeCachedSettings } from "@/queries/settings-cache";
 import {
   downloadFolderChanged,
@@ -44,6 +45,11 @@ export function useSaveUserSettings(onSaved?: SettingsSavedHandler) {
       writeCachedSettings,
       onSaved: (saved, context) => {
         onSaved?.({ context, queryClient, saved });
+        const before = context?.previousSettings?.search?.disabledIndexerIds;
+        const after = saved.search?.disabledIndexerIds ?? [];
+        if (!before || before.length !== after.length || before.some((id) => !after.includes(id))) {
+          void queryClient.invalidateQueries({ queryKey: INDEXERS_QUERY_KEY });
+        }
         if (downloadFolderChanged(context?.previousSettings, saved)) {
           void invalidateDownloadFolder(queryClient);
         }

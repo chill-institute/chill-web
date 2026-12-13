@@ -6,11 +6,10 @@ import { Skeleton } from "@/ui/components/ui/skeleton";
 import { useIsDesktop } from "@/ui/hooks/use-is-desktop";
 import { type Movie, type SearchResult } from "@/catalog/lib/types";
 import { useMovieSearchQuery } from "@/catalog/queries/movies";
-import { useSaveSettings, useSettingsQuery, whenRememberingFilters } from "@/queries/settings";
+import { useSettingsQuery } from "@/queries/settings";
 import { QuickFilters } from "@/components/quick-filters";
 import { useSearchFilters } from "@/hooks/use-search-filters";
 import { formatSearchResults } from "@/lib/search";
-import { applyChillSettingsPatch, toChillSettings, type ChillSettings } from "@/lib/types";
 import { TorrentResultList, TorrentResultsEmpty } from "@/components/torrent-results";
 import {
   DetailModalBody,
@@ -60,17 +59,10 @@ function MovieDetailContent({
   isDesktop,
 }: Props & { isDesktop: boolean }) {
   const settingsQuery = useSettingsQuery();
-  const appSettings = useMemo(
-    () => (settingsQuery.data ? toChillSettings(settingsQuery.data) : undefined),
-    [settingsQuery.data],
+  const { filters, setResolution, setCodec, setSort, save } = useSearchFilters(
+    settingsQuery,
+    movie.id,
   );
-  const { filters, setResolution, setCodec, setSort } = useSearchFilters(appSettings, movie.id);
-  const { mutate, error: saveError } = useSaveSettings();
-  function patchConfig(patch: Partial<ChillSettings>) {
-    whenRememberingFilters(settingsQuery, () =>
-      mutate((settings) => applyChillSettingsPatch(settings, patch)),
-    );
-  }
   const searchQuery = useMovieSearchQuery({ movie });
 
   const results = searchQuery.data?.results ?? EMPTY_RESULTS;
@@ -113,21 +105,12 @@ function MovieDetailContent({
           filters={filters}
           inlineOnDesktop
           disabled={searchQuery.status === "pending"}
-          onResolutionChange={(next) => {
-            setResolution(next);
-            patchConfig({ resolutionFilters: next });
-          }}
-          onCodecChange={(next) => {
-            setCodec(next);
-            patchConfig({ codecFilters: next });
-          }}
-          onSortChange={(next) => {
-            setSort(next);
-            patchConfig({ sortBy: next.sortBy, sortDirection: next.sortDirection });
-          }}
+          onResolutionChange={setResolution}
+          onCodecChange={setCodec}
+          onSortChange={setSort}
         />
 
-        {saveError ? <UserErrorAlert error={saveError} /> : null}
+        {save.error ? <UserErrorAlert error={save.error} /> : null}
         {searchQuery.status === "pending" ? (
           <ResultsListSkeleton />
         ) : searchQuery.status === "error" ? (

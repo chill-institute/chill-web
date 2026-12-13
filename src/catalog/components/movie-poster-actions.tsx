@@ -26,7 +26,8 @@ function movieQuery(movie: Movie): string {
 
 export function MoviePosterActions({ movie }: { movie: Movie }) {
   const api = useApi();
-  const settings = useSettingsQuery().data;
+  const settingsQuery = useSettingsQuery();
+  const settings = settingsQuery.data;
   const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const resolutionPref = settings?.search?.resolutionFilters ?? [];
@@ -83,10 +84,10 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
       toast.error(`couldn't find releases for ${movie.title}`);
     },
   });
+  const canSend = status === "idle" && settingsQuery.isSuccess && !settingsQuery.isPlaceholderData;
   function downloadTopResult() {
     const query = movieQuery(movie);
-    if (!query || status === "pending") return;
-    if (resetRef.current) clearTimeout(resetRef.current);
+    if (!query || !canSend) return;
     mutate(query, {
       onSettled: () => {
         resetRef.current = setTimeout(reset, 2500);
@@ -115,7 +116,7 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
         variant="default"
         size="sm-icon"
         className="w-full"
-        disabled={status === "pending"}
+        disabled={!canSend}
         aria-label={`Download top result for ${movie.title}`}
         title={label ? `Download top ${label} result` : "Download top result"}
         onClick={(event) => {

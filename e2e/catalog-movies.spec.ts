@@ -386,6 +386,32 @@ test.describe("movies", () => {
     expect((await sent).postDataJSON()).toMatchObject({ url: auroraSearchResults[1].link });
   });
 
+  test("movie quick-send ignores another click during feedback", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      homeMethods({
+        Search: searchResponse("Aurora Protocol 2010", auroraSearchResults),
+        AddTransfer: { status: "OK" },
+      }),
+    );
+    let sends = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/AddTransfer")) sends++;
+    });
+    await page.goto("/movies");
+    const button = page.getByRole("button", { name: "Download top result for Aurora Protocol" });
+    await button.click();
+    await expect(page.getByText(/sent “Aurora/)).toBeVisible();
+    await expect(button).toBeDisabled({ timeout: 1000 });
+    await button.evaluate((element) => {
+      if (element instanceof HTMLButtonElement) element.click();
+    });
+    await expect(button).toBeEnabled();
+    expect(sends).toBe(1);
+  });
+
   test("movie quick-send carries the catalog source", async ({ authenticatedPage, mockRpc }) => {
     await mockRpc(
       homeMethods({
@@ -475,6 +501,54 @@ test.describe("movies", () => {
     await expect(resultItems).toHaveCount(1);
 
     expect(saveCount).toBe(0);
+  });
+
+  test("early movie filters preserve unseen preferences", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      homeMethods({ Search: searchResponse("Aurora Protocol 2010", auroraSearchResults) }),
+    );
+    await page.addInitScript((source) => {
+      localStorage.setItem(
+        "chill.catalog.settings.v1",
+        JSON.stringify({
+          catalog: { moviesSource: source, tvShowsSource: 1 },
+          download: {},
+        }),
+      );
+    }, MoviesSource.IMDB_MOVIEMETER);
+    const gate = Promise.withResolvers<void>();
+    await page.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
+      await gate.promise;
+      await route.fulfill({
+        json: userSettings({
+          rememberQuickFilters: true,
+          resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+          codecFilters: [CodecFilter.X265],
+        }),
+      });
+    });
+    await page.route("**/chill.v4.UserService/SaveUserSettings", fulfillSubmittedSettings);
+    await page.goto("/movies/m1");
+    const box = (name: string) =>
+      page.getByRole("dialog").getByRole("checkbox", { name, exact: true });
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/SaveUserSettings")) writes.push(request.postData() ?? "");
+    });
+    try {
+      await box("1080p").check();
+      await box("x264").check();
+    } finally {
+      gate.resolve();
+    }
+    await expect.poll(() => writes.at(-1)).toContain("RESOLUTION_FILTER_1080P");
+    await expect.poll(() => writes.at(-1)).toContain("X264");
+    expect(writes.at(-1)).toContain("RESOLUTION_FILTER_2160P");
+    expect(writes.at(-1)).toContain("X265");
+    for (const name of ["1080p", "2160p", "x264", "x265"]) await expect(box(name)).toBeChecked();
   });
 
   test("movie modal remembers a sort change made before settings finish loading", async ({
