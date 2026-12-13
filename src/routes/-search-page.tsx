@@ -1,9 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, getRouteApi } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { match } from "ts-pattern";
 
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
+import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
+import { IndexersSection } from "@/components/settings-panel/indexers-section";
+import { SettingsModal } from "@/ui/components/settings-modal";
+import { Button } from "@/ui/components/ui/button";
 import { QuickFilters } from "@/components/quick-filters";
 import { SearchLoading } from "@/components/search-loading";
 import { SearchResults } from "@/components/search-results";
@@ -24,13 +30,15 @@ import {
 import { combineQueries } from "@/queries/combine";
 import { useIndexersQuery } from "@/queries/indexers";
 import { useSearchQueries } from "@/queries/search";
-import { useSearchGeneration } from "@/queries/search-generation";
+import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
 import { useSaveSettings, useSettingsQuery } from "@/queries/settings";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
 
 const routeApi = getRouteApi("/search");
 
 export function SearchPage() {
+  const queryClient = useQueryClient();
+  const [trackersOpen, setTrackersOpen] = useState(false);
   const searchParams = routeApi.useSearch();
   const auth = useAuth();
   const submittedQuery = normalizeQuery(searchParams.q ?? "");
@@ -130,25 +138,22 @@ export function SearchPage() {
 
   useSonnerToastDescriptor(fastestToastDescriptor);
 
-  type RenderPhase = "idle" | "loading" | "results" | "empty" | "filter-empty";
-
-  const renderPhase: RenderPhase = (() => {
-    if (submittedQuery.length === 0) return "idle";
-
-    if (isFastestMode) {
-      if (fastestMode.state.tag === "loading") return "loading";
-      if (fastestMode.state.tag === "preview" || fastestMode.state.tag === "all") {
-        if (formattedResults.length === 0 && displayedResults.length > 0) return "filter-empty";
-        if (formattedResults.length > 0) return "results";
-      }
-      if (fastestMode.state.tag === "empty") return "empty";
-      return "idle";
-    }
-
-    if (searchState.hasPending) return "loading";
-    if (formattedResults.length > 0) return "results";
+  const renderPhase = (() => {
+    if (!submittedQuery) return "idle";
+    if (!enabledIndexers.length) return "no-trackers";
+    if (isFastestMode ? fastestMode.state.tag === "loading" : searchState.hasPending)
+      return "loading";
+    if (formattedResults.length) return "results";
+    if (displayedResults.length) return "filter-empty";
+    if (searchState.hasFailures) return "failed";
     return "empty";
   })();
+
+  function clearFilters() {
+    setResolution([]);
+    setCodec([]);
+    if (appSettings?.rememberQuickFilters) patchConfig({ resolutionFilters: [], codecFilters: [] });
+  }
 
   function setSort(nextSortBy: ChillSettings["sortBy"]) {
     if (filters.sortBy === nextSortBy) {
@@ -174,11 +179,60 @@ export function SearchPage() {
     .with({ status: "error" }, (q) => (
       <UserErrorAlert className="mx-auto w-full max-w-2xl" error={q.error} />
     ))
-    .with({ status: "success" }, ({ data: [config] }) => {
+    .with({ status: "success" }, ({ data: [config, indexers] }) => {
       const effective = toChillSettings(config);
       const renderContent = match(renderPhase)
         .with("idle", () => null)
         .with("loading", () => <SearchLoading />)
+        .with("no-trackers", () => (
+          <EmptyState
+            icon="📡"
+            title={indexers.length ? "no trackers enabled." : "no trackers available."}
+            description={
+              indexers.length ? (
+                <Button size="sm" onClick={() => setTrackersOpen(true)}>
+                  tracker settings
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  disabled={indexersQuery.isFetching}
+                  onClick={() => void indexersQuery.refetch()}
+                >
+                  try again
+                </Button>
+              )
+            }
+          />
+        ))
+        .with("failed", () => {
+          const error = searchState.firstError;
+          if (
+            error instanceof ConnectError &&
+            error.code === Code.InvalidArgument &&
+            (error.metadata.get("chill-error-code") === "invalid_query" ||
+              error.rawMessage === "invalid query")
+          ) {
+            return <UserErrorAlert className="mx-auto w-full max-w-2xl" error={error} />;
+          }
+          const message =
+            isBackendUnavailableError(error) || isRateLimitedError(error)
+              ? localizeError(error).message.toLowerCase()
+              : error
+                ? "couldn’t finish the search."
+                : "couldn’t reach all trackers.";
+          return (
+            <EmptyState
+              icon="📡"
+              title={message}
+              description={
+                <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
+                  try again
+                </Button>
+              }
+            />
+          );
+        })
         .with("empty", () => (
           <EmptyState
             icon="🤠"
@@ -203,7 +257,14 @@ export function SearchPage() {
           <EmptyState
             icon="🤨"
             title="Those filters… they do nothing!"
-            description="Try changing your filters."
+            description={
+              <>
+                <span>Try changing your filters.</span>
+                <Button size="sm" onClick={clearFilters}>
+                  clear filters
+                </Button>
+              </>
+            }
           />
         ))
         .with("results", () => (
@@ -220,14 +281,32 @@ export function SearchPage() {
 
       return (
         <>
-          {renderContent}
-
-          {searchState.firstError ? (
-            <UserErrorAlert
-              className="mx-auto mt-4 w-full max-w-2xl"
-              error={searchState.firstError}
-            />
+          {(renderPhase === "results" || renderPhase === "filter-empty") &&
+          (searchState.hasFailures || fastestMode.state.tag === "preview") ? (
+            <p role="status" className="text-fg-3 lg:px-2.5 text-sm -my-1 lg:-my-2">
+              <span className={searchState.hasFailures ? undefined : "invisible"}>
+                some trackers failed. results may be incomplete.
+              </span>
+            </p>
           ) : null}
+          {renderContent}
+          <SettingsModal
+            open={trackersOpen}
+            onOpenChange={setTrackersOpen}
+            description="choose which trackers to search."
+          >
+            <IndexersSection
+              effective={effective}
+              indexerOptions={indexers.map(({ id, name }) => ({ id, label: name }))}
+              disabled={saveConfigMutation.isPending}
+              pending={false}
+              persistPatch={(patch) =>
+                saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch), {
+                  onSuccess: () => void indexersQuery.refetch(),
+                })
+              }
+            />
+          </SettingsModal>
           {saveConfigMutation.error ? (
             <UserErrorAlert
               className="mx-auto mt-4 w-full max-w-2xl"
