@@ -7,6 +7,48 @@ import {
   userSettings,
 } from "./support/seeds";
 
+test.describe("primary navigation", () => {
+  test.use({ contextOptions: { hasTouch: true, isMobile: true } });
+
+  for (const width of [320, 390, 414, 480]) {
+    for (const scale of [100, 125]) {
+      test(`keeps labels and touch targets separate at ${width}px and ${scale}% text`, async ({
+        authenticatedPage: page,
+        mockRpc,
+      }) => {
+        await mockRpc({ GetUserSettings: userSettings(), ListBinges: bingesResponse([]) });
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto("/");
+        const banner = page.getByRole("banner");
+        const nav = banner.getByRole("navigation", { name: "Primary" });
+        await expect(nav.getByRole("link")).toHaveText(["search", "movies", "tv shows"]);
+        await page.evaluate(async (percent) => {
+          document.documentElement.style.fontSize = `${percent}%`;
+          await document.fonts.ready;
+        }, scale);
+        const home = banner.getByRole("link", { name: "chill.institute home" });
+        const settings = banner.getByRole("button", { name: "settings", exact: true });
+        const rect = (element: Element) => {
+          const { left, right, width } = element.getBoundingClientRect();
+          return { left, right, width };
+        };
+        const logo = await home.evaluate(rect);
+        const target = await settings.locator(".touch-target").evaluate(rect);
+        const tabs = await nav.evaluate(rect);
+        expect(tabs.right).toBeLessThanOrEqual(target.left);
+        expect(logo.right).toBeLessThanOrEqual(tabs.left);
+        expect(logo.width).toBe((32 * scale) / 100);
+        expect(target.width).toBe((48 * scale) / 100);
+        const showIcons = scale === 100 ? width >= 390 : width >= 480;
+        await expect(nav.locator("svg:visible")).toHaveCount(showIcons ? 3 : 0);
+        for (const link of [home, ...(await nav.getByRole("link").all()), settings]) {
+          await link.tap({ trial: true });
+        }
+      });
+    }
+  }
+});
+
 test.describe("shell search form", () => {
   test("home search input autofocuses and / keyboard shortcut refocuses it", async ({
     authenticatedPage,
