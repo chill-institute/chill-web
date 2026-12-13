@@ -104,7 +104,7 @@ describe("filterStateForSearch", () => {
     });
   });
 
-  it("ignores saved quick filters when remembering is disabled", () => {
+  it("uses saved defaults when remembering is disabled", () => {
     const saved = makeSettings({
       codecFilters: [CodecFilter.X265],
       otherFilters: [OtherFilter.HDR],
@@ -112,47 +112,22 @@ describe("filterStateForSearch", () => {
     });
 
     expect(filterStateForSearch(saved, "movie", null)).toEqual({
-      resolution: [],
-      codec: [],
+      resolution: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+      codec: [CodecFilter.X265],
       other: [],
       sortBy: SortBy.SEEDERS,
       sortDirection: SortDirection.DESC,
     });
   });
 
-  it("uses local sort before the saved preference catches up", () => {
-    const saved = makeSettings();
-
-    expect(
-      filterStateForSearch(saved, "movie", null, {
-        baseSettingsData: saved,
-        sortBy: SortBy.SIZE,
-        sortDirection: SortDirection.ASC,
-      }),
-    ).toEqual({
-      resolution: [],
-      codec: [],
-      other: [],
-      sortBy: SortBy.SIZE,
-      sortDirection: SortDirection.ASC,
-    });
-  });
-
-  it("lets changed saved sort settings override stale local sort", () => {
-    const baseSettings = makeSettings();
-    const resetSettings = makeSettings({ sortBy: SortBy.SIZE });
-
-    expect(
-      filterStateForSearch(resetSettings, "movie", null, {
-        baseSettingsData: baseSettings,
-        sortBy: SortBy.TITLE,
-        sortDirection: SortDirection.ASC,
-      }),
-    ).toEqual({
-      resolution: [],
-      codec: [],
-      other: [],
-      sortBy: SortBy.SIZE,
+  it("limits a temporary sort to the current query", () => {
+    const local = {
+      searchKey: "movie",
+      sort: { sortBy: SortBy.SIZE, sortDirection: SortDirection.ASC },
+    };
+    expect(filterStateForSearch(undefined, "movie", local)).toMatchObject(local.sort);
+    expect(filterStateForSearch(makeSettings(), "show", local)).toMatchObject({
+      sortBy: SortBy.SEEDERS,
       sortDirection: SortDirection.DESC,
     });
   });

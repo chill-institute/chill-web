@@ -1,4 +1,5 @@
 import { QuickFilters } from "@/components/quick-filters";
+import { Button } from "@/ui/components/ui/button";
 import { CheckboxField } from "@/ui/components/checkbox-field";
 import { SettingsSection } from "@/ui/components/settings-section";
 import type { FilterState } from "@/hooks/use-search-filters";
@@ -10,10 +11,16 @@ const NO_OTHER_FILTERS: FilterState["other"] = [];
 
 function SearchSettingsSection({
   effective,
+  onReset,
+  canUndo,
+  resetDisabled,
   persistPatch,
   disabled = false,
 }: {
   disabled?: boolean;
+  onReset: () => void;
+  canUndo: boolean;
+  resetDisabled: boolean;
   effective: ChillSettings;
   persistPatch: PersistPatch;
 }) {
@@ -26,21 +33,43 @@ function SearchSettingsSection({
   };
 
   return (
-    <SettingsSection title="Search preferences">
+    <SettingsSection
+      title={
+        <span className="flex flex-wrap items-center justify-between gap-x-1">
+          <span>Search preferences</span>
+          <Button variant="ghost" size="sm" disabled={disabled || resetDisabled} onClick={onReset}>
+            {canUndo ? "undo reset" : "reset search preferences"}
+          </Button>
+        </span>
+      }
+    >
       <QuickFilters
-        className="mb-3"
+        className="mb-1"
         disabled={disabled}
         filters={filters}
         inlineOnDesktop
-        // These are the persisted preferences, so remembering is implied.
-        onResolutionChange={(next) =>
-          persistPatch({ resolutionFilters: next, rememberQuickFilters: true })
-        }
-        onCodecChange={(next) => persistPatch({ codecFilters: next, rememberQuickFilters: true })}
+        onResolutionChange={(resolutionFilters) => persistPatch({ resolutionFilters })}
+        onCodecChange={(codecFilters) => persistPatch({ codecFilters })}
         onSortChange={(next) =>
           persistPatch({ sortBy: next.sortBy, sortDirection: next.sortDirection })
         }
       />
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <CheckboxField
+          disabled={disabled}
+          id="remember-filters"
+          checked={effective.rememberQuickFilters}
+          onCheckedChange={(rememberQuickFilters) => persistPatch({ rememberQuickFilters })}
+          aria-describedby="filter-scope"
+        >
+          remember filters
+        </CheckboxField>
+        <span id="filter-scope" className="text-fg-3 text-sm">
+          {effective.rememberQuickFilters
+            ? "changes in results update these defaults"
+            : "changes in results apply to one search"}
+        </span>
+      </div>
       <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-3">
         <CheckboxField
           disabled={disabled}
@@ -58,7 +87,7 @@ function SearchSettingsSection({
             persistPatch({ filterResultsWithNoSeeders: checked === true })
           }
         >
-          Hide results with no peers
+          hide results with no seeders
         </CheckboxField>
         <CheckboxField
           disabled={disabled}

@@ -175,7 +175,7 @@ function MobileResultBody({
     <div className="px-6 py-5">
       <TitleCell result={result} titleBehavior={titleBehavior} />
 
-      <div className="border-border-strong text-fg-2 my-3 flex min-h-15 flex-wrap items-center gap-x-3 gap-y-1.5 border-y py-2.5 text-xs">
+      <div className="border-border-faint text-fg-2 my-3 flex min-h-15 flex-wrap items-center gap-x-3 gap-y-1.5 border-y py-2.5 text-xs">
         <span className="text-fg-1">{result.source}</span>
         <span className="inline-flex items-center gap-1 tabular-nums">
           <HardDrive className="size-3" />

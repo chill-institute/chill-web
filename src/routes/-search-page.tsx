@@ -31,7 +31,7 @@ import { combineQueries } from "@/queries/combine";
 import { useIndexersQuery } from "@/queries/indexers";
 import { useSearchQueries } from "@/queries/search";
 import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
-import { useSaveSettings, useSettingsQuery } from "@/queries/settings";
+import { useSaveSettings, useSettingsQuery, whenRememberingFilters } from "@/queries/settings";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
 
 const routeApi = getRouteApi("/search");
@@ -59,8 +59,9 @@ export function SearchPage() {
   const [groupReleases, setGroupReleases] = useGroupReleases();
 
   function patchConfig(patch: Partial<ChillSettings>) {
-    if (!configQuery.data) return;
-    saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch));
+    whenRememberingFilters(configQuery, () =>
+      saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch)),
+    );
   }
 
   const enabledIndexers = useMemo(() => {
@@ -152,7 +153,7 @@ export function SearchPage() {
   function clearFilters() {
     setResolution([]);
     setCodec([]);
-    if (appSettings?.rememberQuickFilters) patchConfig({ resolutionFilters: [], codecFilters: [] });
+    patchConfig({ resolutionFilters: [], codecFilters: [] });
   }
 
   function setSort(nextSortBy: ChillSettings["sortBy"]) {
@@ -333,11 +334,11 @@ export function SearchPage() {
             disabled={combined.status !== "success"}
             onResolutionChange={(next) => {
               setResolution(next);
-              if (appSettings?.rememberQuickFilters) patchConfig({ resolutionFilters: next });
+              patchConfig({ resolutionFilters: next });
             }}
             onCodecChange={(next) => {
               setCodec(next);
-              if (appSettings?.rememberQuickFilters) patchConfig({ codecFilters: next });
+              patchConfig({ codecFilters: next });
             }}
             onSortChange={(next) => {
               setLocalSort(next);

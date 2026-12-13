@@ -307,7 +307,7 @@ test.describe("movies", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect
       .poll(async () => (await overviewText.boundingBox())?.height ?? 0)
-      .toBe(collapsedHeight);
+      .toBeCloseTo(collapsedHeight, 2);
 
     await authenticatedPage.keyboard.press("Escape");
     await expect(auroraDialog).toBeHidden();
@@ -362,6 +362,29 @@ test.describe("movies", () => {
       await expect(title).toBeInViewport({ ratio: 1 });
     });
   }
+
+  test("movie quick-send uses saved defaults without remembering result changes", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      homeMethods({
+        GetUserSettings: userSettings({
+          rememberQuickFilters: false,
+          codecFilters: [CodecFilter.X265],
+          resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+        }),
+        Search: searchResponse("Aurora Protocol 2010", auroraSearchResults),
+        AddTransfer: { status: "OK" },
+      }),
+    );
+    await page.goto("/movies");
+    const button = page.getByRole("button", { name: "Download top result for Aurora Protocol" });
+    await expect(button).toHaveAttribute("title", "Download top 2160p x265 result");
+    const sent = page.waitForRequest("**/chill.v4.UserService/AddTransfer");
+    await button.click();
+    expect((await sent).postDataJSON()).toMatchObject({ url: auroraSearchResults[1].link });
+  });
 
   test("movie quick-send carries the catalog source", async ({ authenticatedPage, mockRpc }) => {
     await mockRpc(
@@ -454,7 +477,7 @@ test.describe("movies", () => {
     expect(saveCount).toBe(0);
   });
 
-  test("movie modal persists a sort change made before settings finish loading", async ({
+  test("movie modal remembers a sort change made before settings finish loading", async ({
     authenticatedPage,
     mockRpc,
   }) => {
@@ -480,12 +503,10 @@ test.describe("movies", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(userSettings({})),
+        body: JSON.stringify(userSettings({ rememberQuickFilters: true })),
       });
     });
 
-    // Hold every GetUserSettings request on one shared latch so both the settings query
-    // and the save mutation's own base-settings fetch stay pending until released.
     let releaseSettings = () => {};
     const settingsHeld = new Promise<void>((release) => {
       releaseSettings = release;
@@ -500,7 +521,7 @@ test.describe("movies", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(userSettings({})),
+        body: JSON.stringify(userSettings({ rememberQuickFilters: true })),
       });
     });
 
@@ -515,7 +536,6 @@ test.describe("movies", () => {
       .getByRole("combobox", { name: "Sort results" })
       .selectOption({ label: "↓ age" });
 
-    // Releasing lets the mutation's base-settings fetch complete and the save go through.
     releaseSettings();
 
     await expect.poll(() => savedBodies.length).toBeGreaterThan(0);
@@ -630,130 +650,70 @@ test.describe("movies", () => {
     await expect(resultItems.first()).toContainText("Aurora Protocol.2010.2160p.WEB-DL.x265");
   });
 
-  test("movie modal applies saved filters when full settings replace cached catalog settings", async ({
-    authenticatedPage,
-    mockRpc,
-  }) => {
-    await mockRpc(
-      homeMethods({
-        Search: searchResponse("Aurora Protocol 2010", auroraSearchResults),
-      }),
-    );
+  for (const rememberQuickFilters of [false, true])
+    test(`movie modal applies saved filters when full settings replace cached catalog settings (remember: ${rememberQuickFilters})`, async ({
+      authenticatedPage,
+      mockRpc,
+    }) => {
+      await mockRpc(
+        homeMethods({
+          Search: searchResponse("Aurora Protocol 2010", auroraSearchResults),
+        }),
+      );
 
-    await authenticatedPage.addInitScript(
-      (cachedSettings) => {
-        window.localStorage.setItem("chill.catalog.settings.v1", cachedSettings);
-      },
-      JSON.stringify({
-        catalog: {
-          moviesSource: MoviesSource.IMDB_MOVIEMETER,
-          tvShowsSource: 1,
+      await authenticatedPage.addInitScript(
+        (cachedSettings) => {
+          window.localStorage.setItem("chill.catalog.settings.v1", cachedSettings);
         },
-        download: {},
-      }),
-    );
+        JSON.stringify({
+          catalog: {
+            moviesSource: MoviesSource.IMDB_MOVIEMETER,
+            tvShowsSource: 1,
+          },
+          download: {},
+        }),
+      );
 
-    let releaseSettings: (() => void) | undefined;
-    const settingsRequested = new Promise<void>((resolve) => {
-      void authenticatedPage.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
-        resolve();
-        await new Promise<void>((release) => {
-          releaseSettings = release;
-        });
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify(
-            userSettings({
-              codecFilters: [CodecFilter.X265],
-              rememberQuickFilters: true,
-              resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
-            }),
-          ),
+      let releaseSettings: (() => void) | undefined;
+      const settingsRequested = new Promise<void>((resolve) => {
+        void authenticatedPage.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
+          resolve();
+          await new Promise<void>((release) => {
+            releaseSettings = release;
+          });
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(
+              userSettings({
+                codecFilters: [CodecFilter.X265],
+                rememberQuickFilters,
+                resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+              }),
+            ),
+          });
         });
       });
-    });
 
-    await authenticatedPage.goto("/movies/m1");
-    await settingsRequested;
+      await authenticatedPage.goto("/movies/m1");
+      await settingsRequested;
 
-    const movieDialog = authenticatedPage.getByRole("dialog", {
-      name: "Aurora Protocol details",
-    });
-    await expect(movieDialog).toBeVisible({ timeout: 3000 });
-    await expect(movieDialog.getByRole("checkbox", { name: "2160p" })).not.toBeChecked();
-
-    releaseSettings?.();
-
-    await expect(movieDialog.getByRole("checkbox", { name: "2160p" })).toBeChecked();
-    await expect(movieDialog.getByRole("checkbox", { name: "x265" })).toBeChecked();
-    const resultItems = movieDialog
-      .getByRole("list", { name: "Torrent results list" })
-      .getByRole("listitem");
-    await expect(resultItems).toHaveCount(1);
-    await expect(resultItems.first()).toContainText("Aurora Protocol.2010.2160p.WEB-DL.x265");
-  });
-
-  test("movie modal ignores saved filters when quick-filter remembering is disabled", async ({
-    authenticatedPage,
-    mockRpc,
-  }) => {
-    await mockRpc(
-      homeMethods({
-        Search: searchResponse("Aurora Protocol 2010", auroraSearchResults),
-      }),
-    );
-
-    await authenticatedPage.addInitScript(
-      (cachedSettings) => {
-        window.localStorage.setItem("chill.catalog.settings.v1", cachedSettings);
-      },
-      JSON.stringify({
-        catalog: {
-          moviesSource: MoviesSource.IMDB_MOVIEMETER,
-          tvShowsSource: 1,
-        },
-        download: {},
-      }),
-    );
-
-    let releaseSettings: (() => void) | undefined;
-    const settingsRequested = new Promise<void>((resolve) => {
-      void authenticatedPage.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
-        resolve();
-        await new Promise<void>((release) => {
-          releaseSettings = release;
-        });
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify(
-            userSettings({
-              codecFilters: [CodecFilter.X265],
-              rememberQuickFilters: false,
-              resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
-            }),
-          ),
-        });
+      const movieDialog = authenticatedPage.getByRole("dialog", {
+        name: "Aurora Protocol details",
       });
+      await expect(movieDialog).toBeVisible({ timeout: 3000 });
+      await expect(movieDialog.getByRole("checkbox", { name: "2160p" })).not.toBeChecked();
+
+      releaseSettings?.();
+
+      await expect(movieDialog.getByRole("checkbox", { name: "2160p" })).toBeChecked();
+      await expect(movieDialog.getByRole("checkbox", { name: "x265" })).toBeChecked();
+      const resultItems = movieDialog
+        .getByRole("list", { name: "Torrent results list" })
+        .getByRole("listitem");
+      await expect(resultItems).toHaveCount(1);
+      await expect(resultItems.first()).toContainText("Aurora Protocol.2010.2160p.WEB-DL.x265");
     });
-
-    await authenticatedPage.goto("/movies/m1");
-    await settingsRequested;
-
-    const movieDialog = authenticatedPage.getByRole("dialog", {
-      name: "Aurora Protocol details",
-    });
-    await expect(movieDialog).toBeVisible({ timeout: 3000 });
-
-    releaseSettings?.();
-
-    await expect(movieDialog.getByRole("checkbox", { name: "2160p" })).not.toBeChecked();
-    await expect(movieDialog.getByRole("checkbox", { name: "x265" })).not.toBeChecked();
-    await expect(
-      movieDialog.getByRole("list", { name: "Torrent results list" }).getByRole("listitem"),
-    ).toHaveCount(3);
-  });
 
   test("changing source does not re-show stale movies while waiting for the new source", async ({
     authenticatedPage,

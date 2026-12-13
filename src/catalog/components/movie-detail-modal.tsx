@@ -6,7 +6,7 @@ import { Skeleton } from "@/ui/components/ui/skeleton";
 import { useIsDesktop } from "@/ui/hooks/use-is-desktop";
 import { type Movie, type SearchResult } from "@/catalog/lib/types";
 import { useMovieSearchQuery } from "@/catalog/queries/movies";
-import { useSaveSettings, useSettingsQuery } from "@/queries/settings";
+import { useSaveSettings, useSettingsQuery, whenRememberingFilters } from "@/queries/settings";
 import { QuickFilters } from "@/components/quick-filters";
 import { useSearchFilters } from "@/hooks/use-search-filters";
 import { formatSearchResults } from "@/lib/search";
@@ -65,16 +65,13 @@ function MovieDetailContent({
     [settingsQuery.data],
   );
   const { filters, setResolution, setCodec, setSort } = useSearchFilters(appSettings, movie.id);
-  const saveSettingsMutation = useSaveSettings();
-  const searchQuery = useMovieSearchQuery({ movie });
-
-  // The modal shows QuickFilters as soon as the torrent search returns, which can be
-  // before settings finish loading. The save mutation resolves the base settings itself
-  // (cache, else a server fetch), so this must not bail out when settingsQuery.data is
-  // still pending — otherwise a change made in that window would be silently dropped.
+  const { mutate, error: saveError } = useSaveSettings();
   function patchConfig(patch: Partial<ChillSettings>) {
-    saveSettingsMutation.mutate((settings) => applyChillSettingsPatch(settings, patch));
+    whenRememberingFilters(settingsQuery, () =>
+      mutate((settings) => applyChillSettingsPatch(settings, patch)),
+    );
   }
+  const searchQuery = useMovieSearchQuery({ movie });
 
   const results = searchQuery.data?.results ?? EMPTY_RESULTS;
   const metadataTags = useMemo(() => getDetailGenreTags(movie.genres), [movie.genres]);
@@ -118,11 +115,11 @@ function MovieDetailContent({
           disabled={searchQuery.status === "pending"}
           onResolutionChange={(next) => {
             setResolution(next);
-            if (appSettings?.rememberQuickFilters) patchConfig({ resolutionFilters: next });
+            patchConfig({ resolutionFilters: next });
           }}
           onCodecChange={(next) => {
             setCodec(next);
-            if (appSettings?.rememberQuickFilters) patchConfig({ codecFilters: next });
+            patchConfig({ codecFilters: next });
           }}
           onSortChange={(next) => {
             setSort(next);
@@ -130,6 +127,7 @@ function MovieDetailContent({
           }}
         />
 
+        {saveError ? <UserErrorAlert error={saveError} /> : null}
         {searchQuery.status === "pending" ? (
           <ResultsListSkeleton />
         ) : searchQuery.status === "error" ? (

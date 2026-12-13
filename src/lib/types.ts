@@ -147,9 +147,15 @@ export function applyChillSettingsPatch(
   return next;
 }
 
-export function resetChillSettings(settings: UserSettings): UserSettings {
+export function resetChillSettings(
+  settings: UserSettings,
+  preferences: ChillSettingsDefaults = defaultUserSettings,
+): UserSettings {
   return create(UserSettingsSchema, {
     ...settings,
-    search: create(SearchSettingsSchema, defaultUserSettings),
+    search: create(SearchSettingsSchema, {
+      ...preferences,
+      disabledIndexerIds: settings.search?.disabledIndexerIds ?? [],
+    }),
   });
 }
