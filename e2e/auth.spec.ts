@@ -352,7 +352,11 @@ test("blocked sign-in storage keeps the destination for retry", async ({
   });
   await page.goto("/sign-in?callbackUrl=%2Fsettings");
   await page.getByRole("button", { name: "sign in with put.io" }).click();
-  await expect(page.getByText(/allow site storage/i)).toBeVisible();
+  await expect(
+    page.getByText("couldn’t save your sign-in. allow storage for this site, then try again.", {
+      exact: true,
+    }),
+  ).toBeVisible();
   expect(page.url()).not.toContain("fixture-1");
   expect(sentryEnvelopes.join("")).not.toContain("fixture-1");
   await page.evaluate(() => sessionStorage.removeItem("block-write"));

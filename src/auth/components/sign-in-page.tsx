@@ -44,8 +44,7 @@ export function SignInPage() {
     }
     if (search.error === STORAGE_BLOCKED_ERROR) {
       return {
-        message:
-          "couldn’t save your sign-in. allow site storage for chill.institute, then try again.",
+        message: "couldn’t save your sign-in. allow storage for this site, then try again.",
         type: STORAGE_BLOCKED_ERROR,
       };
     }
