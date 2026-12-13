@@ -6,6 +6,7 @@ type Identity = {
   season: number;
   episode: number;
   episodeEnd: number;
+  part: number;
 };
 
 export type SearchResultGroup = Identity & {
@@ -18,9 +19,16 @@ export type SearchResultGroup = Identity & {
 const SITE_PREFIX = /^\s*(?:\[[^\]]*\]\s*)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\s*[-–:]\s+/i;
 const ARTICLES = new Set(["the", "a", "an"]);
 
+const SEASON_RANGE = /\b(?:s|season[ ._-]*)\d{1,2}\s*[-–+&]\s*(?:s|season[ ._-]*)?\d{1,2}\b/i;
+const EPISODE_SET = /(?:s\d{1,2})?e\d{1,3}(?:[ ._+&,-]*(?:s\d{1,2})?e\d{1,3}|[+&,]\s*\d{1,3}\b)/i;
+const CHAPTER = /\bcap[ ._-]*\d{2,4}\b/i;
+
 function identity(result: SearchResult): Identity | undefined {
   const info = result.releaseInfo;
   if (!info) return undefined;
+  if (SEASON_RANGE.test(result.title) || (!info.episode && CHAPTER.test(result.title)))
+    return undefined;
+  if (!info.episodeEnd && EPISODE_SET.test(result.title)) return undefined;
   const { year = 0, season = 0 } = info;
   return {
     title: info.title.replace(SITE_PREFIX, "").trim(),
@@ -28,6 +36,7 @@ function identity(result: SearchResult): Identity | undefined {
     season,
     episode: info.episode ?? 0,
     episodeEnd: info.episodeEnd ?? 0,
+    part: info.part ?? 0,
   };
 }
 
@@ -48,16 +57,27 @@ function groupKey(id: Identity | undefined): string | undefined {
   if (!id) return undefined;
   const title = normalizeTitle(id.title);
   if (!title || (id.year === 0 && id.season === 0 && id.episode === 0)) return undefined;
-  return [title, id.year, id.season, id.episode, id.episodeEnd].join("|");
+  return [title, id.year, id.season, id.episode, id.episodeEnd, id.part].join("|");
 }
 
 export function groupSearchResults(results: readonly SearchResult[]): SearchResultGroup[] {
   const groups: SearchResultGroup[] = [];
   const byKey = new Map<string, SearchResultGroup>();
 
-  results.forEach((result, index) => {
+  const imdbByTitle = new Map<string, string | null>();
+  const candidates = results.map((result) => {
     const id = identity(result);
-    const key = groupKey(id);
+    const base = groupKey(id);
+    const imdbId = result.imdbId?.trim().toLowerCase();
+    if (base && imdbId) {
+      const known = imdbByTitle.get(base);
+      imdbByTitle.set(base, known === undefined || known === imdbId ? imdbId : null);
+    }
+    return { result, id, base, imdbId };
+  });
+
+  candidates.forEach(({ result, id, base, imdbId }, index) => {
+    const key = base && imdbByTitle.get(base) === null ? `${base}|${imdbId ?? ""}` : base;
     const existing = key ? byKey.get(key) : undefined;
     if (existing) {
       existing.releases.push(result);
@@ -69,6 +89,7 @@ export function groupSearchResults(results: readonly SearchResult[]): SearchResu
       season: 0,
       episode: 0,
       episodeEnd: 0,
+      part: 0,
       ...id,
       key: key ?? `single:${index}`,
       releases: [result],
