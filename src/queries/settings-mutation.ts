@@ -215,10 +215,16 @@ export function userSettingsMutationOptions({
     onMutate: async (update) => {
       const cold = !queryClient.getQueryData(USER_SETTINGS_QUERY_KEY);
       if (cold) {
-        await queryClient.ensureQueryData({
-          queryKey: USER_SETTINGS_QUERY_KEY,
+        const base = await queryClient.fetchQuery({
+          queryKey: ["user-settings-save-base"],
           queryFn: ({ signal }) => api.getUserSettings(signal),
+          gcTime: 0,
         });
+        if (readStoredToken() !== account) throw new Error("Account changed");
+        queryClient.setQueryData<UserSettings>(
+          USER_SETTINGS_QUERY_KEY,
+          (current) => current ?? base,
+        );
       }
       const context = await prepareSettingsSave({ queryClient, update });
       return cold ? { stagedSettings: context.stagedSettings } : context;
