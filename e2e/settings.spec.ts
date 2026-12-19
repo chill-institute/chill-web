@@ -878,6 +878,57 @@ test.describe("settings", () => {
     await expect(panel.getByText("Movies · TV")).toBeVisible();
   });
 
+  test("tracker coverage columns align with their headers", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await authenticatedPage.setViewportSize({ width: 1280, height: 900 });
+    await mockRpc(
+      baseSettingsMethods({
+        GetIndexers: indexersResponse([
+          indexer({ id: "yts", name: "YTS", tags: ["movies", "tv"] }),
+        ]),
+      }),
+    );
+    await authenticatedPage.goto("/");
+    await authenticatedPage.getByRole("button", { name: "settings" }).click();
+    await expect(settingsPage(authenticatedPage)).toBeVisible();
+    await openTrackers(authenticatedPage);
+    const layout = await settingsPage(authenticatedPage).evaluate((root) => {
+      const header = root.querySelector("fieldset > div > div");
+      const label = root.querySelector("fieldset label");
+      if (!header || !label) throw new Error("missing tracker layout");
+      const headerChildren = [...header.children];
+      const headerCategories = headerChildren.find(
+        (child) => child.textContent === "MoviesTVAnimeMusicBooks",
+      );
+      const rowContent = label.querySelector(":scope > span");
+      const rowCategories = rowContent?.children[1];
+      if (!headerCategories || !rowCategories) throw new Error("missing categories");
+      const centers = (element: Element) =>
+        [...element.children].map((child) => {
+          const rect = child.getBoundingClientRect();
+          return rect.left + rect.width / 2;
+        });
+      const source = headerChildren
+        .find((child) => child.textContent === "Source")
+        ?.getBoundingClientRect();
+      const logo = label.querySelector('span[aria-hidden="true"]')?.getBoundingClientRect();
+      return {
+        headers: centers(headerCategories),
+        rows: centers(rowCategories),
+        sourceX: source?.left,
+        logoX: logo?.left,
+      };
+    });
+    expect(layout.headers).toHaveLength(5);
+    expect(layout.rows).toHaveLength(5);
+    for (const [index, center] of layout.rows.entries()) {
+      expect(center).toBeCloseTo(layout.headers[index], 1);
+    }
+    expect(layout.logoX).toBeCloseTo(layout.sourceX ?? Number.NaN, 1);
+  });
+
   test("search settings toggles persist", async ({ authenticatedPage, mockRpc }) => {
     let settingsState = userSettings({
       filterNastyResults: true,

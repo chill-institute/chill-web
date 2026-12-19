@@ -9,9 +9,12 @@ import type { FolderCrumb } from "@/auth/components/download-folder-picker-model
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { useDownloadFolderQuery } from "@/auth/queries/download-folder";
 import { holdBackgroundUpdates } from "@/lib/pwa-update";
+import { AuthPage } from "@/ui/components/auth-page";
+import { ResponsiveModal } from "@/ui/components/responsive-modal";
 import { Alert, AlertDescription, AlertTitle } from "@/ui/components/ui/alert";
 import { Button } from "@/ui/components/ui/button";
-import { ResponsiveModal } from "@/ui/components/responsive-modal";
+import { Field, FieldGroup, FieldLabel } from "@/ui/components/ui/field";
+import { Input } from "@/ui/components/ui/input";
 import { Skeleton } from "@/ui/components/ui/skeleton";
 import {
   StremioError,
@@ -81,162 +84,172 @@ function StremioSetup({ token }: { token: string }) {
   const busy = create.isPending || disconnect.isPending;
 
   return (
-    <section data-page="stremio" className="mx-auto flex max-w-xl flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl">Watch with Stremio</h1>
-        <p className="text-fg-2">
-          Browse, pick releases, download to put.io and play, all inside Stremio.
-        </p>
-        <p role="note" className="text-fg-3 text-sm">
+    <AuthPage
+      title="Watch with Stremio"
+      description="Browse, pick releases, download to put.io and play, all inside Stremio."
+    >
+      <section data-page="stremio" className="flex flex-col gap-4">
+        <p role="note" className="text-fg-3 m-0 text-sm leading-tight">
           Tested in Stremio Web and Stremio for Linux. Other Stremio apps are unverified.
         </p>
-      </div>
-      <div className="flex flex-col gap-3 border-y border-border-faint py-4">
-        <h2 className="font-serif text-xl">1. Get your add-on link</h2>
-        <p className="text-fg-3 text-sm">
-          New links send downloads to this put.io folder. Installed links keep the folder they were
-          made with.
-        </p>
-        {downloadFolder.isError && !chosenFolder ? (
-          <UserErrorAlert error={downloadFolder.error} />
-        ) : null}
-        {downloadFolder.isPending ? (
-          <Skeleton className="h-9 w-full" />
-        ) : (
-          <div
-            className="border-border-control bg-surface flex h-9 w-full items-center justify-between gap-2 rounded border px-2.5 py-1.5 dark:bg-surface-2/30"
-            title={folder?.name ?? "no folder selected"}
-          >
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <Folder className="text-fg-2 size-4 shrink-0" />
-              <span className="text-fg-1 truncate text-sm">
-                {folder?.name ?? "no folder selected"}
+        <div className="border-border-faint flex flex-col gap-3 border-t pt-4">
+          <h2 className="font-serif text-xl">1. Get your add-on link</h2>
+          <p className="text-fg-3 m-0 text-sm leading-tight">
+            New links send downloads to this put.io folder. Installed links keep the folder they
+            were made with.
+          </p>
+          {downloadFolder.isError && !chosenFolder ? (
+            <UserErrorAlert error={downloadFolder.error} />
+          ) : null}
+          {downloadFolder.isPending ? (
+            <Skeleton className="h-9 w-full" />
+          ) : (
+            <div
+              className="border-border-control bg-surface flex h-9 w-full items-center justify-between gap-2 rounded border px-2.5 py-1.5 dark:bg-surface-2/30"
+              title={folder?.name ?? "no folder selected"}
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <Folder className="text-fg-2 size-4 shrink-0" />
+                <span className="text-fg-1 truncate text-sm">
+                  {folder?.name ?? "no folder selected"}
+                </span>
               </span>
-            </span>
-            <DownloadFolderPicker
-              initialFolder={folder}
-              onSave={(_, selected) => {
-                copyVersion.current++;
-                setChosenFolder(selected);
-                create.reset();
-                setManifestUrl(null);
-                setRevealed(false);
-                setNotice("");
-              }}
-              renderTrigger={(open) => (
-                <button
-                  aria-expanded={open}
-                  aria-haspopup="dialog"
-                  aria-label={folder ? "change download folder" : "choose download folder"}
-                  disabled={busy}
-                  className="text-fg-3 hover-hover:hover:text-fg-1 inline-flex min-h-6 shrink-0 cursor-pointer items-center text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app disabled:cursor-not-allowed disabled:opacity-70"
-                  type="button"
-                >
-                  {folder ? "change" : "choose"}
-                </button>
-              )}
-            />
+              <DownloadFolderPicker
+                initialFolder={folder}
+                onSave={(_, selected) => {
+                  copyVersion.current++;
+                  setChosenFolder(selected);
+                  create.reset();
+                  setManifestUrl(null);
+                  setRevealed(false);
+                  setNotice("");
+                }}
+                renderTrigger={(open) => (
+                  <button
+                    aria-expanded={open}
+                    aria-haspopup="dialog"
+                    aria-label={folder ? "change download folder" : "choose download folder"}
+                    disabled={busy}
+                    className="text-fg-3 hover-hover:hover:text-fg-1 inline-flex min-h-6 shrink-0 cursor-pointer items-center text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app disabled:cursor-not-allowed disabled:opacity-70"
+                    type="button"
+                  >
+                    {folder ? "change" : "choose"}
+                  </button>
+                )}
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <Button variant="primary" disabled={busy} onClick={() => create.mutate()}>
+              {create.isPending
+                ? "getting link…"
+                : manifestUrl
+                  ? "get a new link"
+                  : "get add-on link"}
+            </Button>
           </div>
-        )}
-        <div className="flex flex-wrap gap-3">
-          <Button variant="primary" disabled={busy} onClick={() => create.mutate()}>
-            {create.isPending
-              ? "getting link…"
-              : manifestUrl
-                ? "get a new link"
-                : "get add-on link"}
+          {create.error ? <StremioErrorAlert error={create.error} /> : null}
+        </div>
+        <p role="status" className="text-fg-2 m-0 text-sm leading-tight empty:hidden">
+          {notice}
+        </p>
+        {manifestUrl ? (
+          <article
+            ref={holdBackgroundUpdates}
+            className="border-border-faint flex min-w-0 flex-col gap-3 border-t pt-4"
+          >
+            <h2 className="font-serif text-xl">2. Install chill</h2>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                render={<a href={stremioInstallURL(manifestUrl)} />}
+                nativeButton={false}
+                role="link"
+                variant="primary"
+              >
+                install chill
+              </Button>
+              <Button onClick={() => void copy(manifestUrl)}>copy link</Button>
+              <Button
+                variant="ghost"
+                aria-pressed={revealed}
+                onClick={() => setRevealed(!revealed)}
+              >
+                {revealed ? "hide link" : "show link"}
+              </Button>
+            </div>
+            <FieldGroup className="gap-2">
+              <Field>
+                <FieldLabel htmlFor="stremio-addon-link">
+                  <span className="text-fg-1 leading-snug md:text-base">Add-on link</span>
+                </FieldLabel>
+                <Input
+                  id="stremio-addon-link"
+                  ref={linkInput}
+                  readOnly
+                  value={revealed ? manifestUrl : maskedStremioManifestURL()}
+                  onFocus={(event) => {
+                    if (revealed) event.currentTarget.select();
+                  }}
+                />
+              </Field>
+            </FieldGroup>
+            <p className="text-fg-3 m-0 text-sm leading-tight">
+              On Stremio Web or another device, paste the link into Stremio’s add-on search.
+            </p>
+            <p className="text-fg-3 m-0 text-sm leading-tight">
+              This link is shown once. Stremio syncs it to devices signed in to the same Stremio
+              account; for any other device, get a new link. {privacyNote}
+            </p>
+          </article>
+        ) : null}
+        <div className="border-border-faint flex flex-col items-start gap-3 border-t pt-4">
+          <h2 className="font-serif text-xl">Disconnect</h2>
+          <p className="text-fg-3 m-0 text-sm leading-tight">
+            {disconnectEffect} Signing out doesn’t stop add-on links.
+          </p>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              disconnect.reset();
+              setConfirmingDisconnect(true);
+            }}
+          >
+            disconnect Stremio
           </Button>
         </div>
-        {create.error ? <StremioErrorAlert error={create.error} /> : null}
-      </div>
-      <p role="status" className="text-fg-2 text-sm empty:hidden">
-        {notice}
-      </p>
-      {manifestUrl ? (
-        <article
-          ref={holdBackgroundUpdates}
-          className="flex min-w-0 flex-col gap-3 rounded border border-border-strong bg-surface p-4"
-        >
-          <h2 className="font-serif text-xl">2. Install chill</h2>
-          <div className="flex flex-wrap gap-3">
-            <Button
-              render={<a href={stremioInstallURL(manifestUrl)} />}
-              nativeButton={false}
-              role="link"
-              variant="primary"
-            >
-              install chill
-            </Button>
-            <Button onClick={() => void copy(manifestUrl)}>copy link</Button>
-            <Button variant="ghost" aria-pressed={revealed} onClick={() => setRevealed(!revealed)}>
-              {revealed ? "hide link" : "show link"}
-            </Button>
-          </div>
-          <label className="flex min-w-0 flex-col gap-1 text-sm text-fg-3">
-            Add-on link
-            <input
-              ref={linkInput}
-              readOnly
-              value={revealed ? manifestUrl : maskedStremioManifestURL()}
-              className="w-full rounded border border-border-faint bg-surface-2 p-2 text-fg-2"
-              onFocus={(event) => {
-                if (revealed) event.currentTarget.select();
-              }}
-            />
-          </label>
-          <p className="text-fg-3 text-sm">
-            On Stremio Web or another device, paste the link into Stremio’s add-on search.
-          </p>
-          <p className="text-fg-3 text-sm">
-            This link is shown once. Stremio syncs it to devices signed in to the same Stremio
-            account; for any other device, get a new link. {privacyNote}
-          </p>
-        </article>
-      ) : null}
-      <div className="flex flex-col items-start gap-3">
-        <h2 className="font-serif text-xl">Disconnect</h2>
-        <p className="text-fg-3 text-sm">
-          {disconnectEffect} Signing out doesn’t stop add-on links.
-        </p>
-        <Button
-          disabled={busy}
-          onClick={() => {
-            disconnect.reset();
-            setConfirmingDisconnect(true);
+        <ResponsiveModal
+          open={confirmingDisconnect}
+          onOpenChange={(open) => {
+            if (!open && !disconnect.isPending) setConfirmingDisconnect(false);
           }}
+          title="Disconnect Stremio?"
+          description={disconnectEffect}
+          desktopContentClassName="top-1/2 left-1/2 w-[min(92vw,448px)] -translate-x-1/2 -translate-y-1/2"
+          desktopContentVariant="panel"
         >
-          disconnect Stremio
-        </Button>
-      </div>
-      <ResponsiveModal
-        open={confirmingDisconnect}
-        onOpenChange={(open) => {
-          if (!open && !disconnect.isPending) setConfirmingDisconnect(false);
-        }}
-        title="Disconnect Stremio?"
-        description={disconnectEffect}
-        desktopContentClassName="top-1/2 left-1/2 w-[min(92vw,448px)] -translate-x-1/2 -translate-y-1/2"
-        desktopContentVariant="panel"
-      >
-        <div className="flex flex-col gap-4 p-6">
-          <h2 className="font-serif text-2xl">Disconnect Stremio?</h2>
-          <p>{disconnectEffect}</p>
-          {disconnect.error ? <StremioErrorAlert error={disconnect.error} /> : null}
-          <div className="flex justify-end gap-3">
-            <Button disabled={disconnect.isPending} onClick={() => setConfirmingDisconnect(false)}>
-              cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={disconnect.isPending}
-              onClick={() => disconnect.mutate()}
-            >
-              {disconnect.isPending ? "disconnecting…" : "disconnect"}
-            </Button>
+          <div className="flex flex-col gap-4 p-6">
+            <h2 className="font-serif text-2xl">Disconnect Stremio?</h2>
+            <p>{disconnectEffect}</p>
+            {disconnect.error ? <StremioErrorAlert error={disconnect.error} /> : null}
+            <div className="flex justify-end gap-3">
+              <Button
+                disabled={disconnect.isPending}
+                onClick={() => setConfirmingDisconnect(false)}
+              >
+                cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={disconnect.isPending}
+                onClick={() => disconnect.mutate()}
+              >
+                {disconnect.isPending ? "disconnecting…" : "disconnect"}
+              </Button>
+            </div>
           </div>
-        </div>
-      </ResponsiveModal>
-    </section>
+        </ResponsiveModal>
+      </section>
+    </AuthPage>
   );
 }
 

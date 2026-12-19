@@ -96,6 +96,16 @@ test("gets a masked add-on link, copies it and keeps it out of storage, URLs and
   await expect(page.getByRole("link", { name: "install chill" })).toHaveCount(0);
 });
 
+test("uses the isolated auth layout", async ({ authenticatedPage: page, mockRpc }) => {
+  await mockRpc(folderMethods());
+  await page.goto("/stremio");
+  await expect(page.locator('[data-slot="auth-page"]')).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Watch with Stremio" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "external links" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "settings" })).toHaveCount(0);
+});
+
 test("blocks a second link request while one is pending", async ({
   authenticatedPage: page,
   mockRpc,
