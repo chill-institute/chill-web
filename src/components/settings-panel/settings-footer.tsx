@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { InstituteExternalLinks } from "@/ui/components/institute-footer";
 
 const WEB_REPOSITORY_COMMIT_URL = "https://github.com/chill-institute/chill-web/commit";
@@ -14,7 +15,15 @@ function SettingsFooter() {
 
   return (
     <div className="flex flex-col items-center gap-3 text-center text-xs sm:flex-row sm:justify-between sm:gap-3 sm:text-left">
-      <InstituteExternalLinks ariaLabel="contact" className="text-fg-3" />
+      <InstituteExternalLinks ariaLabel="contact" className="text-fg-3">
+        <Link
+          to="/stremio"
+          aria-label="watch with Stremio"
+          className="hover-hover:hover:text-fg-1 inline-flex min-h-6 items-center font-normal"
+        >
+          stremio
+        </Link>
+      </InstituteExternalLinks>
       <span className="text-fg-3 shrink-0 text-center sm:text-left">
         version: {version} (
         {releaseCommitUrl ? (

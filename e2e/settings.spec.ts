@@ -716,7 +716,9 @@ test.describe("settings", () => {
     await authenticatedPage.goto("/");
     await authenticatedPage.getByRole("button", { name: "settings" }).click();
 
-    await settingsPage(authenticatedPage).getByRole("link", { name: "watch with Stremio" }).click();
+    const footer = settingsPage(authenticatedPage).getByRole("navigation", { name: "contact" });
+    await expect(footer.getByRole("link", { name: "reddit" })).toBeVisible();
+    await footer.getByRole("link", { name: "watch with Stremio" }).click();
 
     await expect(authenticatedPage).toHaveURL(/\/stremio$/);
     await expect(authenticatedPage.getByRole("dialog", { name: "Settings" })).toBeHidden();
