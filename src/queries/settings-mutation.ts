@@ -13,7 +13,6 @@ import { startSearchGeneration } from "@/queries/search-generation";
 
 const USER_SETTINGS_MUTATION_SCOPE = { id: "user-settings" } as const;
 export const USER_SETTINGS_MUTATION_KEY = ["user-settings"] as const;
-export { USER_SETTINGS_QUERY_KEY };
 
 export type SettingsSaveContext = {
   previousSettings?: UserSettings;

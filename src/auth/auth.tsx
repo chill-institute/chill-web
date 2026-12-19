@@ -14,14 +14,9 @@ import {
 export {
   authCallbackHref,
   clearPendingAuthRedirectSearch,
-  clearStoredAuthState,
-  consumeCallbackToken,
-  normalizeCallbackPath,
-  readAuthTokenFromLocation,
   readCurrentCallbackPath,
   readPendingAuthRedirectSearch,
   readStoredToken,
-  storePendingCallbackURL,
 } from "./auth-storage";
 
 type AuthContextValue = {
