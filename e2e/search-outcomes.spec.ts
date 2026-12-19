@@ -42,6 +42,7 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
         await page.goto("/search?q=ubuntu");
         const action = page.getByRole("button", { name: "try again" });
         await expect(action).toBeVisible();
+        await expect(page.getByText("Search is temporarily unavailable.")).toBeVisible();
         await expect(page.getByText(matrix)).toBeHidden();
         await expect(page.getByText(/private diagnostic/)).toBeHidden();
         retry = true;
@@ -73,9 +74,14 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
       if (mode === SearchResultDisplayBehavior.FASTEST) await expect(row).toBeVisible();
       else await expect(row).toBeHidden();
       const preview = mode === SearchResultDisplayBehavior.FASTEST ? await row.boundingBox() : null;
+      const finished = page.waitForResponse(
+        (response) => response.url().endsWith("/Search") && response.status() === 500,
+      );
       slow.resolve();
-      await expect(page.getByText(warning)).toBeVisible();
+      await (await finished).finished();
       await expect(row).toBeVisible();
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+      await expect(page.getByText(warning)).toBeHidden();
       if (preview) expect((await row.boundingBox())?.y).toBe(preview.y);
       await expect(page.getByText(/private diagnostic/)).toBeHidden();
     });
@@ -109,8 +115,8 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
     test("tracker errors alongside results", async ({ authenticatedPage: page, mockRpc }) => {
       await mockRpc({ ...methods, Search: Object.assign({}, match, failed) });
       await page.goto("/search?q=ubuntu");
-      await expect(page.getByText(warning)).toBeVisible();
       await expect(page.getByText(title)).toBeVisible();
+      await expect(page.getByText(warning)).toBeHidden();
       await expect(page.getByText(/private diagnostic/)).toBeHidden();
     });
 
@@ -183,6 +189,9 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
         route.fulfill({ json: route.request().postDataJSON().indexerId === "slow" ? failed : {} }),
       );
       await page.goto("/search?q=ubuntu");
+      await expect(
+        page.getByText("No matches found. Some sources were unavailable."),
+      ).toBeVisible();
       await expect(page.getByRole("button", { name: "try again" })).toBeVisible();
       await expect(page.getByText(matrix)).toBeHidden();
     });

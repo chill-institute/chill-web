@@ -138,7 +138,7 @@ export function SearchPage() {
       return "loading";
     if (formattedResults.length) return "results";
     if (displayedResults.length) return "filter-empty";
-    if (searchState.hasFailures) return "failed";
+    if (searchState.failedCount > 0) return "failed";
     return "empty";
   })();
 
@@ -200,19 +200,22 @@ export function SearchPage() {
             return <UserErrorAlert className="mx-auto w-full max-w-2xl" error={error} />;
           }
           const message =
-            isBackendUnavailableError(error) || isRateLimitedError(error)
-              ? localizeError(error).message.toLowerCase()
-              : error
-                ? "couldn’t finish the search."
-                : "couldn’t reach all trackers.";
+            searchState.failedCount < searchState.totalCount
+              ? "No matches found. Some sources were unavailable."
+              : isBackendUnavailableError(error) || isRateLimitedError(error)
+                ? localizeError(error).message.toLowerCase()
+                : "Search is temporarily unavailable.";
           return (
             <EmptyState
               icon="📡"
               title={message}
               description={
-                <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
-                  try again
-                </Button>
+                <>
+                  <span>Try again in a few minutes.</span>
+                  <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
+                    try again
+                  </Button>
+                </>
               }
             />
           );
@@ -265,14 +268,6 @@ export function SearchPage() {
 
       return (
         <>
-          {(renderPhase === "results" || renderPhase === "filter-empty") &&
-          (searchState.hasFailures || fastestMode.state.tag === "preview") ? (
-            <p role="status" className="text-fg-3 lg:px-2.5 text-sm -my-1 lg:-my-2">
-              <span className={searchState.hasFailures ? undefined : "invisible"}>
-                some trackers failed. results may be incomplete.
-              </span>
-            </p>
-          ) : null}
           {renderContent}
           <SettingsModal
             open={trackersOpen}
