@@ -142,10 +142,8 @@ export default defineConfig({
       "shadcn/no-restyle": [
         "error",
         {
-          // Entrance animations are page choreography, not component styling.
           allow: ["layout", "animate-reveal"],
           contracts: [
-            // Base UI triggers and closes render unstyled; their classes are the caller's.
             {
               pattern: "^(PopoverTrigger|PopoverClose|TooltipTrigger)$",
               allow: [
@@ -159,17 +157,14 @@ export default defineConfig({
                 "kbd",
               ],
             },
-            // The focus ring offset has to match the surface the button sits on.
             { pattern: "^Button$", allow: ["layout", "animate-reveal", "ring-offset-*"] },
             { pattern: "^FieldGroup$", allow: ["layout", "gap"] },
           ],
         },
       ],
       "shadcn/no-raw-colors": "error",
-      // Transition property lists name properties, not design values.
       "shadcn/no-arbitrary-values": ["error", { allow: ["layout", "transition"] }],
       "shadcn/no-inline-styles": "error",
-      // `toaster` only marks Sonner's root for the `group-[.toaster]:` toast styles.
       "shadcn/no-unknown-classes": ["error", { allow: ["toaster"] }],
       "shadcn/require-static-classes": "error",
       "no-restricted-imports": [

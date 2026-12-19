@@ -605,7 +605,6 @@ test.describe("movies", () => {
     const movieDialog = authenticatedPage.getByRole("dialog", { name: "Aurora Protocol details" });
     await expect(movieDialog).toBeVisible({ timeout: 3000 });
 
-    // Settings are still loading; change sort within that window.
     await movieDialog
       .getByRole("combobox", { name: "Sort results" })
       .selectOption({ label: "↓ age" });

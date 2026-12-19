@@ -147,8 +147,6 @@ test.describe("search page", () => {
     authenticatedPage,
     mockRpc,
   }) => {
-    // The engine identifies a release by its magnet hash, so two indexers can return
-    // the same id with different links. Rendering must not collapse or duplicate rows.
     await mockRpc(
       defaultMethods({
         GetUserSettings: userSettings({
@@ -629,7 +627,6 @@ test.describe("search page", () => {
     await expect(rows.nth(1)).toContainText("Beta Movie 1080p");
     await expect(rows.nth(2)).toContainText("Zulu Movie 1080p");
 
-    // Switching the same field back to descending still fires onChange.
     await sortSelect.selectOption({ label: "↓ seeders" });
     await expect(rows.nth(0)).toContainText("Zulu Movie 1080p");
   });
@@ -665,7 +662,6 @@ test.describe("search page", () => {
 
     await authenticatedPage.goto("/search?q=movie");
 
-    // Size-ascending must read "↑ size", not "↓ size", and match the result order.
     const sortSelect = authenticatedPage.getByRole("combobox", { name: "Sort results" });
     await expect(sortSelect.locator("option:checked")).toHaveText("↑ size");
     await expect(authenticatedPage.locator("table tbody tr").nth(0)).toContainText("Small 1080p");
