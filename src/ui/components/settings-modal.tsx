@@ -8,18 +8,25 @@ type SettingsModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   description: string;
-  children: ReactNode;
+  title?: string;
+  showHeader?: boolean;
+  children: ReactNode | ((controls: { close: () => void }) => ReactNode);
 };
 
 function SettingsModalBody({
   isDesktop,
   onClose,
+  title,
+  showHeader,
   children,
 }: {
   isDesktop: boolean;
   onClose: () => void;
-  children: ReactNode;
+  title: string;
+  showHeader: boolean;
+  children: ReactNode | ((controls: { close: () => void }) => ReactNode);
 }) {
+  const content = typeof children === "function" ? children({ close: onClose }) : children;
   return (
     <section
       data-page="settings"
@@ -29,18 +36,29 @@ function SettingsModalBody({
           : "bg-surface text-fg-1 relative flex max-h-[92dvh] flex-col overflow-hidden"
       }
     >
-      <div className="border-border-faint flex shrink-0 items-center justify-between gap-4 border-b px-5 py-4 sm:px-6">
-        <h3 className="m-0 text-2xl">settings</h3>
-        <ModalCloseButton onClick={onClose} aria-label="Close settings" />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
-        {children}
-      </div>
+      {showHeader ? (
+        <>
+          <div className="border-border-faint flex shrink-0 items-center justify-between gap-4 border-b px-5 py-4 sm:px-6">
+            <h3 className="m-0 text-2xl">{title}</h3>
+            <ModalCloseButton onClick={onClose} aria-label="Close settings" />
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">{content}</div>
+        </>
+      ) : (
+        content
+      )}
     </section>
   );
 }
 
-export function SettingsModal({ open, onOpenChange, description, children }: SettingsModalProps) {
+export function SettingsModal({
+  open,
+  onOpenChange,
+  description,
+  title = "settings",
+  showHeader = true,
+  children,
+}: SettingsModalProps) {
   const isDesktop = useIsDesktop();
   return (
     <ResponsiveModal
@@ -48,11 +66,16 @@ export function SettingsModal({ open, onOpenChange, description, children }: Set
       onOpenChange={onOpenChange}
       title="Settings"
       description={description}
-      desktopContentClassName="top-1/2 left-1/2 w-[min(92vw,720px)] -translate-x-1/2 -translate-y-1/2"
+      desktopContentClassName="top-1/2 left-1/2 w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2"
       drawerContentClassName="max-h-[92dvh] overflow-hidden"
       drawerContentVariant="raised"
     >
-      <SettingsModalBody isDesktop={isDesktop} onClose={() => onOpenChange(false)}>
+      <SettingsModalBody
+        isDesktop={isDesktop}
+        onClose={() => onOpenChange(false)}
+        title={title}
+        showHeader={showHeader}
+      >
         {children}
       </SettingsModalBody>
     </ResponsiveModal>

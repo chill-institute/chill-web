@@ -1,5 +1,4 @@
 import { ArrowUpRight } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { cn } from "../lib/cn";
 import { publicLinks } from "../lib/public-links";
@@ -10,7 +9,6 @@ type FooterLink = {
 };
 
 type InstituteExternalLinksProps = {
-  children?: ReactNode;
   ariaLabel?: string;
   links?: ReadonlyArray<FooterLink>;
   className?: string;
@@ -31,12 +29,11 @@ const DEFAULT_FOOTER_LINKS: ReadonlyArray<FooterLink> = [
 ];
 
 function InstituteExternalLinks({
-  children,
   ariaLabel = "external links",
   links = DEFAULT_FOOTER_LINKS,
   className,
 }: InstituteExternalLinksProps) {
-  if (links.length === 0 && !children) return null;
+  if (links.length === 0) return null;
 
   return (
     <nav
@@ -57,14 +54,13 @@ function InstituteExternalLinks({
             <span>{link.label}</span>
             <ArrowUpRight className="size-3" strokeWidth={1.25} aria-hidden="true" />
           </a>
-          {index < links.length - 1 || children ? (
+          {index < links.length - 1 ? (
             <span aria-hidden="true" className="text-fg-4">
               ·
             </span>
           ) : null}
         </span>
       ))}
-      {children}
     </nav>
   );
 }

@@ -5,6 +5,8 @@ import {
 } from "@chill-institute/contracts/chill/v4/api_pb";
 import { test, expect, fulfillSubmittedSettings } from "./support/fixtures";
 import {
+  downloadFolderResponse,
+  userFile,
   userSettings,
   indexer,
   indexersResponse,
@@ -22,6 +24,8 @@ const matrix = "The Matrix?";
 for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior.FASTEST]) {
   test.describe(SearchResultDisplayBehavior[mode], () => {
     const methods = {
+      GetUserProfile: { userId: "1", username: "test" },
+      GetDownloadFolder: downloadFolderResponse(userFile({ id: 0n, name: "your files" })),
       GetUserSettings: userSettings({ searchResultDisplayBehavior: mode }),
       GetIndexers: indexersResponse([indexer(), indexer({ id: "slow", name: "Slow" })]),
     };
@@ -50,6 +54,11 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
         await expect(page.getByText(title)).toBeVisible();
         await expect(action).toBeHidden();
         await expect(page).toHaveURL(/q=ubuntu$/);
+        await page.getByRole("button", { name: "settings" }).click();
+        await page.getByRole("button", { name: /^Manage trackers/ }).click();
+        await expect(page.getByRole("checkbox", { name: "Slow" })).toHaveAccessibleDescription(
+          "1 result",
+        );
       });
     }
 
@@ -82,6 +91,16 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
       await expect(row).toBeVisible();
       await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
       await expect(page.getByText(warning)).toBeHidden();
+      await page.getByRole("button", { name: "settings" }).click();
+      await page.getByRole("button", { name: /^Manage trackers/ }).click();
+      await expect(page.getByRole("checkbox", { name: "YTS" })).toHaveAccessibleDescription(
+        "1 result",
+      );
+      await expect(page.getByRole("checkbox", { name: "Slow" })).toHaveAccessibleDescription(
+        "Unavailable",
+      );
+      await page.getByRole("button", { name: "Close settings" }).click();
+      await expect(page.getByRole("dialog")).toBeHidden();
       if (preview) expect((await row.boundingBox())?.y).toBe(preview.y);
       await expect(page.getByText(/private diagnostic/)).toBeHidden();
     });
@@ -117,6 +136,11 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
       await page.goto("/search?q=ubuntu");
       await expect(page.getByText(title)).toBeVisible();
       await expect(page.getByText(warning)).toBeHidden();
+      await page.getByRole("button", { name: "settings" }).click();
+      await page.getByRole("button", { name: /^Manage trackers/ }).click();
+      await expect(page.getByRole("checkbox", { name: "YTS" })).toHaveAccessibleDescription(
+        "1 result · incomplete",
+      );
       await expect(page.getByText(/private diagnostic/)).toBeHidden();
     });
 
@@ -194,6 +218,14 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
       ).toBeVisible();
       await expect(page.getByRole("button", { name: "try again" })).toBeVisible();
       await expect(page.getByText(matrix)).toBeHidden();
+      await page.getByRole("button", { name: "settings" }).click();
+      await page.getByRole("button", { name: /^Manage trackers/ }).click();
+      await expect(page.getByRole("checkbox", { name: "YTS" })).toHaveAccessibleDescription(
+        "No matches",
+      );
+      await expect(page.getByRole("checkbox", { name: "Slow" })).toHaveAccessibleDescription(
+        "Unavailable",
+      );
     });
     test("enable a tracker without resubmitting", async ({ authenticatedPage: page, mockRpc }) => {
       await mockRpc({

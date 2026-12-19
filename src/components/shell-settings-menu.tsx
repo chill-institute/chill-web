@@ -21,8 +21,9 @@ export function ShellSettingsMenu() {
         open={open}
         onOpenChange={setOpen}
         description="Adjust your chill preferences, download folder, and search filters."
+        showHeader={false}
       >
-        <SettingsPanel />
+        {({ close }) => <SettingsPanel onClose={close} />}
       </SettingsModal>
     </>
   );

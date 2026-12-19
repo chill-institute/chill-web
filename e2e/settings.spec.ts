@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import {
+  IndexerStatus,
   MoviesSource,
   SearchResultDisplayBehavior,
   SearchResultTitleBehavior,
@@ -60,6 +61,20 @@ function settingsPage(page: Page) {
   return page.locator('[data-page="settings"]');
 }
 
+function openSearch(page: Page) {
+  return settingsPage(page).getByRole("button", { name: "Manage search preferences" }).click();
+}
+
+function openTrackers(page: Page) {
+  return settingsPage(page)
+    .getByRole("button", { name: /^Manage trackers/ })
+    .click();
+}
+
+function folderTrigger(page: Page) {
+  return settingsPage(page).getByRole("button", { name: /^Change download folder:/ });
+}
+
 function folderPicker(page: Page) {
   return page.getByRole("dialog", { name: "choose download folder" });
 }
@@ -93,14 +108,14 @@ test.describe("settings", () => {
         });
       });
       await page.goto("/settings");
-      const tracker = page.getByRole("checkbox", { name: "YTS", exact: true });
+      const tracker = page.getByRole("button", { name: /^Manage trackers/ });
       await expect(tracker).toBeVisible();
       await expect(tracker).toBeDisabled();
-      await expect(tracker).toHaveAttribute("tabindex", "-1");
       release();
       if (outcome === "success") {
         await expect(tracker).toBeEnabled();
-        await expect(tracker).toHaveAttribute("tabindex", "0");
+        await tracker.click();
+        await expect(page.getByRole("checkbox", { name: "YTS", exact: true })).toBeEnabled();
       } else {
         await expect(page.getByRole("alert")).toBeVisible();
         await expect(tracker).toHaveCount(0);
@@ -142,8 +157,10 @@ test.describe("settings", () => {
             await authenticatedPage.getByRole("button", { name: "settings" }).click();
           }
           const panel = settingsPage(authenticatedPage);
-          const titles = ["Signed in as", "Download folder", "Search preferences"];
-          await expect(panel.getByText("Search preferences", { exact: true })).toBeVisible();
+          const titles = ["Signed in as", "Download folder", "User-interface theme"];
+          await expect(
+            panel.getByRole("button", { name: "Manage search preferences" }),
+          ).toBeVisible();
           await authenticatedPage.evaluate(() => document.fonts.ready);
           await panel.evaluate(async (element) => {
             const drawer = element.closest('[data-slot="drawer-content"]');
@@ -158,11 +175,15 @@ test.describe("settings", () => {
               return box.y - frame.y;
             }),
           );
-          await expect(panel.getByRole("combobox", { name: "Sort results" })).toBeDisabled();
+          await expect(
+            panel.getByRole("button", { name: "Manage search preferences" }),
+          ).toBeDisabled();
           release();
           if (outcome === "success") {
-            await expect(panel.getByRole("combobox", { name: "Sort results" })).toBeEnabled();
-            await expect(panel.getByText("YTS", { exact: true })).toBeVisible();
+            await expect(
+              panel.getByRole("button", { name: "Manage search preferences" }),
+            ).toBeEnabled();
+            await expect(panel.getByRole("button", { name: /^Manage trackers/ })).toBeEnabled();
             await expect(panel.getByText("your files", { exact: true })).toBeVisible();
             const afterFrame = await stableElementBox(panel);
             for (const [index, title] of titles.entries()) {
@@ -174,7 +195,9 @@ test.describe("settings", () => {
             await expect(alert).toHaveCount(1);
             await expect(alert.getByRole("button", { name: "retry" })).toBeVisible();
             await expect(alert.getByRole("button", { name: "sign in again" })).toBeVisible();
-            await expect(panel.getByRole("combobox", { name: "Sort results" })).toHaveCount(0);
+            await expect(
+              panel.getByRole("button", { name: "Manage search preferences" }),
+            ).toHaveCount(0);
             await expect(panel.getByRole("navigation", { name: "contact" })).toHaveCount(0);
           }
           if (surface === "modal") {
@@ -220,9 +243,7 @@ test.describe("settings", () => {
         }
       });
       await authenticatedPage.goto("/settings");
-      await settingsPage(authenticatedPage)
-        .getByRole("button", { name: "change", exact: true })
-        .click();
+      await folderTrigger(authenticatedPage).click();
       const picker = folderPicker(authenticatedPage);
       const confirm = picker.getByRole("button", { name: "Use your files as download folder" });
       await expect(confirm).toBeDisabled();
@@ -317,7 +338,7 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
-    await authenticatedPage.getByRole("button", { name: "change" }).click();
+    await folderTrigger(authenticatedPage).click();
     const picker = folderPicker(authenticatedPage);
     await expect(picker.getByLabel("At Your Files root")).toBeVisible();
     await expect(picker.getByRole("button", { name: "Go back to parent folder" })).toHaveCount(0);
@@ -349,7 +370,7 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
-    await authenticatedPage.getByRole("button", { name: "change" }).click();
+    await folderTrigger(authenticatedPage).click();
 
     const picker = folderPicker(authenticatedPage);
     await expect(
@@ -394,7 +415,7 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
-    const trigger = authenticatedPage.getByRole("button", { name: "change" });
+    const trigger = folderTrigger(authenticatedPage);
     const triggerBox = await trigger.boundingBox();
     await trigger.click();
 
@@ -489,7 +510,7 @@ test.describe("settings", () => {
     const visibleFolderName = settingsPage(authenticatedPage).getByText("your files");
     await expect(visibleFolderName).toBeVisible();
 
-    await authenticatedPage.getByRole("button", { name: "change" }).click();
+    await folderTrigger(authenticatedPage).click();
     await authenticatedPage.getByRole("button", { name: "Open folder Movies" }).click();
     await authenticatedPage.getByRole("button", { name: "Use Movies as download folder" }).click();
 
@@ -526,14 +547,14 @@ test.describe("settings", () => {
 
     await authenticatedPage.goto("/settings");
 
-    await authenticatedPage.getByRole("button", { name: "change" }).click();
+    await folderTrigger(authenticatedPage).click();
     let picker = folderPicker(authenticatedPage);
     await expect(picker.getByTitle("Your Files")).toBeVisible();
     await picker.getByRole("button", { name: "Open folder Movies" }).click();
     await expect(picker.getByText("Anime")).toBeVisible();
 
     await picker.getByLabel("Close").click();
-    await authenticatedPage.getByRole("button", { name: "change" }).click();
+    await folderTrigger(authenticatedPage).click();
 
     picker = folderPicker(authenticatedPage);
     await expect(picker.getByTitle("Your Files")).toBeVisible();
@@ -679,8 +700,9 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
+    await openSearch(authenticatedPage);
     await settingsPage(authenticatedPage)
-      .getByRole("button", { name: "reset search preferences" })
+      .getByRole("button", { name: "Reset search preferences" })
       .click();
 
     await expect.poll(() => savedSettings?.search?.filterNastyResults).toBe(true);
@@ -689,7 +711,7 @@ test.describe("settings", () => {
     expect(savedSettings?.catalog?.moviesSource).toBe("MOVIES_SOURCE_YTS");
     expect(savedSettings?.search?.smartSearch).toBe(false);
     expect(savedSettings?.search?.disabledIndexerIds).toEqual(["rarbg"]);
-    await settingsPage(authenticatedPage).getByRole("button", { name: "undo reset" }).click();
+    await settingsPage(authenticatedPage).getByRole("button", { name: "Undo reset" }).click();
     await expect.poll(() => savedSettings?.search?.rememberQuickFilters).toBe(true);
     expect(savedSettings?.search?.filterNastyResults ?? false).toBe(false);
     expect(savedSettings?.search?.disabledIndexerIds).toEqual(["rarbg"]);
@@ -711,14 +733,18 @@ test.describe("settings", () => {
     expect(authenticatedPage.url()).toContain("/sign-in");
   });
 
-  test("settings link opens Stremio setup", async ({ authenticatedPage, mockRpc }) => {
+  test("settings links open Stremio and CLI setup", async ({ authenticatedPage, mockRpc }) => {
     await mockRpc(baseSettingsMethods());
     await authenticatedPage.goto("/");
     await authenticatedPage.getByRole("button", { name: "settings" }).click();
 
-    const footer = settingsPage(authenticatedPage).getByRole("navigation", { name: "contact" });
-    await expect(footer.getByRole("link", { name: "reddit" })).toBeVisible();
-    await footer.getByRole("link", { name: "watch with Stremio" }).click();
+    const panel = settingsPage(authenticatedPage);
+    await expect(panel.getByRole("navigation", { name: "contact" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Connect to chilly CLI & MCP" })).toHaveAttribute(
+      "href",
+      "/auth/chilly-token",
+    );
+    await panel.getByRole("link", { name: "Connect to Stremio" }).click();
 
     await expect(authenticatedPage).toHaveURL(/\/stremio$/);
     await expect(authenticatedPage.getByRole("dialog", { name: "Settings" })).toBeHidden();
@@ -747,6 +773,7 @@ test.describe("settings", () => {
     await page.goto("/search?q=ubuntu");
     await expect(page.getByText("no trackers enabled.")).toBeVisible();
     await page.getByRole("button", { name: "settings", exact: true }).click();
+    await openTrackers(page);
     await page.getByRole("checkbox", { name: "YTS" }).click();
     await page.getByRole("button", { name: "Close settings" }).click();
     await expect(page.getByText("Ubuntu 1080p")).toBeVisible();
@@ -787,6 +814,7 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
+    await openTrackers(authenticatedPage);
 
     const ytsLabel = settingsPage(authenticatedPage).locator("label").filter({ hasText: "YTS" });
     await expect(ytsLabel).toBeVisible({ timeout: 5000 });
@@ -794,6 +822,60 @@ test.describe("settings", () => {
 
     await expect.poll(() => saveCalls).toBeGreaterThan(0);
     await expect.poll(() => savedDisabledIds).toContain("yts");
+
+    const all = authenticatedPage.getByRole("checkbox", { name: "All trackers" });
+    await expect(all).toHaveAttribute("aria-checked", "mixed");
+    await all.click();
+    await expect.poll(() => savedDisabledIds).toEqual([]);
+    await all.click();
+    await expect(authenticatedPage.getByText("Turn on a tracker to search.")).toBeVisible();
+    await expect.poll(() => savedDisabledIds).toEqual(["yts", "rarbg"]);
+    await settingsPage(authenticatedPage).getByRole("button", { name: "Back to settings" }).click();
+    await expect(authenticatedPage.getByRole("button", { name: /^Manage trackers/ })).toBeFocused();
+  });
+
+  test("tracker rows use backend logo URLs and show health dots", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      baseSettingsMethods({
+        GetIndexers: indexersResponse([
+          indexer({
+            id: "yts",
+            name: "YTS",
+            logoUrl: "https://api.example.test/assets/trackers/yts.png",
+            tags: ["movies", "tv"],
+            status: IndexerStatus.DEGRADED,
+          }),
+          indexer({
+            id: "rarbg",
+            name: "RARBG",
+            tags: ["movies"],
+            status: IndexerStatus.DOWN,
+          }),
+        ]),
+      }),
+    );
+    await authenticatedPage.route("**/assets/trackers/yts.png", (route) =>
+      route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      }),
+    );
+
+    await authenticatedPage.goto("/settings");
+    await openTrackers(authenticatedPage);
+    const panel = settingsPage(authenticatedPage);
+    await expect(
+      panel.locator('img[src="https://api.example.test/assets/trackers/yts.png"]'),
+    ).toBeVisible();
+    await expect(panel.getByRole("img", { name: "Degraded" })).toBeVisible();
+    await expect(panel.getByRole("img", { name: "Down" })).toBeVisible();
+    await expect(panel.getByText("Movies · TV")).toBeVisible();
   });
 
   test("search settings toggles persist", async ({ authenticatedPage, mockRpc }) => {
@@ -843,8 +925,9 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
+    await openSearch(authenticatedPage);
 
-    const nastyCheckbox = settingsPage(authenticatedPage).getByRole("checkbox", {
+    const nastyCheckbox = settingsPage(authenticatedPage).getByRole("switch", {
       name: "Try to filter out nasty stuff",
     });
     await expect(nastyCheckbox).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
@@ -852,8 +935,8 @@ test.describe("settings", () => {
     await nastyCheckbox.click();
     await expect.poll(() => saveCalls).toBe(1);
 
-    const noSeedersCheckbox = settingsPage(authenticatedPage).getByRole("checkbox", {
-      name: "hide results with no seeders",
+    const noSeedersCheckbox = settingsPage(authenticatedPage).getByRole("switch", {
+      name: "Hide results with no seeders",
     });
     await expect(noSeedersCheckbox).toHaveAttribute("aria-checked", "false");
 
@@ -941,7 +1024,8 @@ test.describe("settings", () => {
     await authenticatedPage.addInitScript(() => localStorage.removeItem("chill.user-settings.v1"));
 
     await authenticatedPage.goto("/settings");
-    const smartSearch = settingsPage(authenticatedPage).getByRole("checkbox", {
+    await openSearch(authenticatedPage);
+    const smartSearch = settingsPage(authenticatedPage).getByRole("switch", {
       name: "Smart search (beta)",
     });
     await expect(smartSearch).toHaveAttribute("aria-checked", "false", { timeout: 5000 });
@@ -955,6 +1039,7 @@ test.describe("settings", () => {
       .toBe(true);
 
     await authenticatedPage.reload();
+    await openSearch(authenticatedPage);
     await expect(smartSearch).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
 
     await smartSearch.click();
@@ -971,14 +1056,15 @@ test.describe("settings", () => {
     const server = await routeSmartSearchServer(authenticatedPage, { smartSearch: false });
 
     await authenticatedPage.goto("/settings");
-    const smartSearch = settingsPage(authenticatedPage).getByRole("checkbox", {
+    await openSearch(authenticatedPage);
+    const smartSearch = settingsPage(authenticatedPage).getByRole("switch", {
       name: "Smart search (beta)",
     });
     await expect(smartSearch).toHaveAttribute("aria-checked", "false", { timeout: 5000 });
     server.smartSearch = true;
 
     await settingsPage(authenticatedPage)
-      .getByRole("checkbox", { name: "Try to filter out nasty stuff" })
+      .getByRole("switch", { name: "Try to filter out nasty stuff" })
       .click();
 
     await expect.poll(() => server.savedSearches.length).toBe(1);
@@ -998,14 +1084,15 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
-    const smartSearch = settingsPage(authenticatedPage).getByRole("checkbox", {
+    await openSearch(authenticatedPage);
+    const smartSearch = settingsPage(authenticatedPage).getByRole("switch", {
       name: "Smart search (beta)",
     });
     await expect(smartSearch).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
     server.readsFail = true;
 
     await settingsPage(authenticatedPage)
-      .getByRole("checkbox", { name: "hide results with no seeders" })
+      .getByRole("switch", { name: "Hide results with no seeders" })
       .click();
 
     await expect.poll(() => server.savedSearches.length).toBe(1);
@@ -1014,8 +1101,8 @@ test.describe("settings", () => {
       .poll(() => cachedSearchSettings(authenticatedPage))
       .toMatchObject({ filterResultsWithNoSeeders: true, smartSearch: true });
     await expect(
-      settingsPage(authenticatedPage).getByRole("checkbox", {
-        name: "hide results with no seeders",
+      settingsPage(authenticatedPage).getByRole("switch", {
+        name: "Hide results with no seeders",
       }),
     ).toHaveAttribute("aria-checked", "true");
     await expect(smartSearch).toHaveAttribute("aria-checked", "true");
@@ -1064,7 +1151,8 @@ test.describe("settings", () => {
 
       await authenticatedPage.getByRole("button", { name: "settings" }).click();
       const panel = settingsPage(authenticatedPage);
-      await panel.getByRole("checkbox", { name: "Smart search (beta)" }).click();
+      await openSearch(authenticatedPage);
+      await panel.getByRole("switch", { name: "Smart search (beta)" }).click();
       await expect.poll(() => server.smartSearch).toBe(true);
       await panel.getByRole("button", { name: "Close settings" }).click();
 
@@ -1093,8 +1181,9 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
+    await openSearch(authenticatedPage);
 
-    const nastyCheckbox = settingsPage(authenticatedPage).getByRole("checkbox", {
+    const nastyCheckbox = settingsPage(authenticatedPage).getByRole("switch", {
       name: "Try to filter out nasty stuff",
     });
     await expect(nastyCheckbox).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
@@ -1168,12 +1257,13 @@ test.describe("settings", () => {
     });
 
     await authenticatedPage.goto("/settings");
+    await openSearch(authenticatedPage);
 
-    const nastyCheckbox = settingsPage(authenticatedPage).getByRole("checkbox", {
+    const nastyCheckbox = settingsPage(authenticatedPage).getByRole("switch", {
       name: "Try to filter out nasty stuff",
     });
-    const noSeedersCheckbox = settingsPage(authenticatedPage).getByRole("checkbox", {
-      name: "hide results with no seeders",
+    const noSeedersCheckbox = settingsPage(authenticatedPage).getByRole("switch", {
+      name: "Hide results with no seeders",
     });
     await expect(nastyCheckbox).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
     const readsBeforeSaves = settingsReads;
@@ -1220,14 +1310,16 @@ test.describe("settings", () => {
       await expect(sort).toBeEnabled();
     };
     await page.goto("/settings");
-    await box("1080p").click();
-    await box("x264").click();
-    await box("x264").click();
+    await openSearch(page);
+    await page.getByRole("button", { name: "1080p", exact: true }).click();
+    await page.getByRole("button", { name: "x264", exact: true }).click();
+    await page.getByRole("button", { name: "x264", exact: true }).click();
     await sort.selectOption({ label: "↑ size" });
     await expect.poll(() => writes.length).toBe(4);
     for (const write of writes)
       expect(write).not.toMatchObject({ search: { rememberQuickFilters: true } });
-    await expect(box("remember filters")).not.toBeChecked();
+    const remember = page.getByRole("switch", { name: "Remember filters" });
+    await expect(remember).toHaveAttribute("aria-checked", "false");
     await page.goto("/search?q=movie");
     await expect(box("1080p")).toBeChecked();
     await expect(page.locator("table tbody tr")).toHaveCount(1);
@@ -1244,13 +1336,15 @@ test.describe("settings", () => {
     expect(writes).toHaveLength(4);
     await page.getByRole("button", { name: "settings", exact: true }).click();
     const panel = settingsPage(page);
-    await expect(panel.getByRole("checkbox", { name: "1080p" })).toBeChecked();
-    await panel.getByText("1080p", { exact: true }).click();
-    await expect(panel.getByRole("checkbox", { name: "1080p" })).not.toBeChecked();
-    await panel.getByText("1080p", { exact: true }).click();
+    await openSearch(page);
+    const resolution = panel.getByRole("button", { name: "1080p", exact: true });
+    await expect(resolution).toHaveAttribute("aria-pressed", "true");
+    await resolution.click();
+    await expect(resolution).toHaveAttribute("aria-pressed", "false");
+    await resolution.click();
     await expect.poll(() => writes.length).toBe(6);
-    await expect(panel.getByRole("checkbox", { name: "remember filters" })).not.toBeChecked();
-    await panel.getByRole("checkbox", { name: "remember filters" }).click();
+    await expect(remember).toHaveAttribute("aria-checked", "false");
+    await remember.click();
     await expect.poll(() => state).toMatchObject({ search: { rememberQuickFilters: true } });
     await page.goto("/search?q=movie");
     await expect(box("1080p")).toBeChecked();
@@ -1259,15 +1353,23 @@ test.describe("settings", () => {
     await page.locator("table thead button").filter({ hasText: "seeders" }).click();
     await expect.poll(() => writes.length).toBe(10);
     await page.goto("/settings");
-    await expect(box("1080p")).not.toBeChecked();
-    await expect(box("x265")).toBeChecked();
-    await expect(box("remember filters")).toBeChecked();
+    await openSearch(page);
+    await expect(resolution).toHaveAttribute("aria-pressed", "false");
+    await expect(panel.getByRole("button", { name: "x265", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(remember).toHaveAttribute("aria-checked", "true");
     await expect(sort.locator("option:checked")).toHaveText("↓ seeders");
-    await box("remember filters").click();
+    await remember.click();
     await expect.poll(() => writes.length).toBe(11);
     await page.reload();
-    await expect(box("remember filters")).not.toBeChecked();
-    await expect(box("x265")).toBeChecked();
+    await openSearch(page);
+    await expect(remember).toHaveAttribute("aria-checked", "false");
+    await expect(panel.getByRole("button", { name: "x265", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
   test("theme select changes document theme", async ({ authenticatedPage, mockRpc }) => {
     await mockRpc(baseSettingsMethods());
@@ -1331,9 +1433,10 @@ test.describe("settings", () => {
     await authenticatedPage.getByRole("button", { name: "settings" }).click();
 
     const panel = settingsPage(authenticatedPage);
-    await expect(panel.getByRole("heading", { name: "settings" })).toBeVisible({
+    await expect(panel.getByRole("heading", { name: "Settings" })).toBeVisible({
       timeout: 5000,
     });
+    await openSearch(authenticatedPage);
 
     const displaySelect = panel.getByRole("combobox", {
       name: "Search result display behavior",

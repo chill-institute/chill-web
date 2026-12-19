@@ -31,7 +31,7 @@ type Props = {
   disabled?: boolean;
 };
 
-const sortOptions = [
+export const sortOptions = [
   { label: "↓ seeders", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.DESC },
   { label: "↑ seeders", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.ASC },
   { label: "↓ size", sortBy: SortBy.SIZE, sortDirection: SortDirection.DESC },
@@ -40,7 +40,7 @@ const sortOptions = [
   { label: "↑ age", sortBy: SortBy.UPLOADED_AT, sortDirection: SortDirection.ASC },
 ] as const;
 
-function sortOptionValue(
+export function sortOptionValue(
   sortBy: ChillSettings["sortBy"],
   sortDirection: ChillSettings["sortDirection"],
 ) {

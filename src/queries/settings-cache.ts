@@ -68,6 +68,7 @@ const cachedCatalogSettingsSchema = v.looseObject({
 const cachedIndexerSchema = v.looseObject({
   enabled: v.boolean(),
   id: v.string(),
+  logoUrl: v.optional(v.string()),
   name: v.string(),
 });
 
