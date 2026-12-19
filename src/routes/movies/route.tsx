@@ -18,7 +18,6 @@ export const Route = createFileRoute("/movies")({
   loader: async ({ context: { queryClient }, deps: { source } }) => {
     const token = readStoredToken();
     if (!token) return;
-    // Persist URL source preference without blocking catalog render on put.io latency.
     void syncMovieSourceFromSearch({ queryClient, source, token }).catch(
       reportMoviesSourceSyncError,
     );

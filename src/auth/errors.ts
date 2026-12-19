@@ -52,7 +52,6 @@ function messageIncludesBackendFailure(message: string) {
   );
 }
 
-// The API sends a stable error code in this header beside the Connect error.
 const ERROR_CODE_HEADER = "chill-error-code";
 
 function isInvalidQueryError(error: ConnectError) {

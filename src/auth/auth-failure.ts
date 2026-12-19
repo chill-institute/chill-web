@@ -17,8 +17,6 @@ export function redirectToSignInOnAuthFailure(error: unknown): void {
   try {
     clearStoredAuthState();
     writePendingAuthRedirectSearch(callbackPath);
-  } catch {
-    /* empty */
-  }
+  } catch {}
   window.location.replace(buildSessionExpiredSignInPath(callbackPath));
 }

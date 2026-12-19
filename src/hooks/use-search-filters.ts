@@ -33,8 +33,6 @@ const initialState: FilterState = {
   sortDirection: SortDirection.DESC,
 };
 
-// Results sort only by these fields, in either direction. A saved title or source
-// sort falls back to the default.
 const quickSortFields = new Set<ChillSettings["sortBy"]>([
   SortBy.SEEDERS,
   SortBy.SIZE,

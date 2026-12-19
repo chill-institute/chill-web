@@ -6,7 +6,6 @@ import { CodecFilter, OtherFilter, ResolutionFilter, SortBy, SortDirection } fro
 
 const IMDB_URL_PATTERN = /imdb\.com\/title\/(tt\d+)/i;
 
-// The API rejects longer queries; it counts runes, inputs count UTF-16 units.
 export const MAX_SEARCH_QUERY_LENGTH = 256;
 
 export function normalizeQuery(query: string): string {
@@ -18,9 +17,6 @@ export function normalizeQuery(query: string): string {
   return trimmed;
 }
 
-// Engine result IDs identify a release, so one release served by several
-// indexers shares an ID while each indexer contributes its own link. Lists key
-// on this composite so merged results never collide as React keys.
 export function searchResultKey(result: Pick<SearchResult, "id" | "link">): string {
   return `${result.id}:${result.link}`;
 }

@@ -32,7 +32,6 @@ export function SignInPage() {
   );
 
   useMountEffect(() => {
-    // The one-shot callback-failure flag is only planted after auth storage has been cleared.
     if (search.error && consumeCallbackFailureAuthReset()) {
       signOut();
     }

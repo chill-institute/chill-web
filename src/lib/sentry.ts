@@ -74,7 +74,7 @@ function initSentry() {
     dsn: import.meta.env.VITE_PUBLIC_SENTRY_DSN,
     environment,
     release,
-    // Sentry collects user info, cookies, bodies and query params unless disabled.
+    // SAFETY: keep Sentry from collecting user info, cookies, bodies and query params.
     dataCollection: {
       userInfo: false,
       cookies: false,
@@ -176,7 +176,6 @@ function isBlockedStorageAccessError(event: ErrorEvent, hint?: { originalExcepti
   ) {
     return true;
   }
-  // Only drop null getItem crashes that are clearly storage-related.
   if (
     text.includes("Cannot read properties of null (reading 'getItem')") &&
     hasStorageAccessEvidence(event, text)

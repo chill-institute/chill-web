@@ -17,9 +17,7 @@ async function copyText(value: string): Promise<boolean> {
       await navigator.clipboard.writeText(value);
       return true;
     }
-  } catch {
-    // fall back to execCommand below (e.g. non-secure context)
-  }
+  } catch {}
   try {
     const textarea = document.createElement("textarea");
     textarea.value = value;

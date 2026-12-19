@@ -9,11 +9,6 @@ type AuthSuccessRedirect =
   | { kind: "href"; href: string }
   | { kind: "sign-in"; error: string | undefined; callbackUrl: string | undefined };
 
-// The callback helpers consume the one-time nonce and rewrite the URL, so
-// they are safe to run exactly once per landing. The router may invoke
-// beforeLoad more than once for the same entry (it did from
-// @tanstack/react-router 1.170.19), so the first decision is cached and
-// replayed until a different auth-success URL is entered.
 let lastDecision: { key: string; redirect: AuthSuccessRedirect } | null = null;
 
 function decideAuthSuccessRedirect(): AuthSuccessRedirect {
@@ -46,7 +41,6 @@ export const authSuccessRouteOptions = {
     if (preload) return;
     const key = `${window.location.search}${window.location.hash}`;
     if (key === "" && lastDecision) {
-      // The helpers already stripped this landing's params; replay the decision.
       throwAuthSuccessRedirect(lastDecision.redirect);
     }
     const decision = decideAuthSuccessRedirect();

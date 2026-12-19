@@ -5,7 +5,6 @@ import { isThemePreference } from "./use-theme";
 
 const bootScript = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
 
-// index.html paints the theme before the app loads; the store must repaint the same colors.
 function bootColor(name: "darkColor" | "lightColor") {
   const color = bootScript.match(new RegExp(`const ${name} = "([^"]+)"`))?.[1];
   if (!color) throw new Error(`index.html boot script has no ${name}`);

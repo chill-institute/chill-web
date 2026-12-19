@@ -1,10 +1,3 @@
-// Browsers only check for a new service worker on navigation, so an app that
-// stays open (home-screen PWA, pinned tab) never learns about a deploy. These
-// helpers poll on foreground and on a timer, and apply a waiting update while
-// the app is hidden or on the next route change, moments where a reload does
-// not interrupt the user. Something on screen that a reload would lose, such as
-// a Stremio link shown once, holds back the hidden apply while it is mounted.
-
 import { queryClient } from "@/query-client";
 
 type UpdateServiceWorker = (reloadPage?: boolean) => Promise<void>;
@@ -61,7 +54,6 @@ function startServiceWorkerUpdateChecks(
 
 let backgroundUpdateHolds = 0;
 
-// Pass as a React ref; React runs the returned cleanup when the element unmounts.
 function holdBackgroundUpdates() {
   backgroundUpdateHolds += 1;
   return () => {
@@ -103,11 +95,6 @@ type NavigationApplyOptions = {
 
 const defaultNavigationHoldMs = 5000;
 
-// Runs from the root route's beforeLoad, which precedes any route chunk
-// request. Holding the transition there keeps the old page from asking the
-// newly activated worker for chunks it no longer has; `reload` then replaces
-// the document with the navigation target. The hold has a ceiling so a worker
-// that never takes control does not leave the app pending.
 function createNavigationUpdateApplier(
   updateServiceWorker: UpdateServiceWorker,
   {

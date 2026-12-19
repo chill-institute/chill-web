@@ -11,11 +11,9 @@ type Identity = {
 
 export type SearchResultGroup = Identity & {
   key: string;
-  // Kept in input order, so the first release is the best one under the active sort.
   releases: SearchResult[];
 };
 
-// Uploader tags such as "www.example.org - " lead some release names.
 const SITE_PREFIX = /^\s*(?:\[[^\]]*\]\s*)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\s*[-–:]\s+/i;
 const ARTICLES = new Set(["the", "a", "an"]);
 
@@ -51,8 +49,6 @@ function normalizeTitle(title: string): string {
     .join(" ");
 }
 
-// A parsed title alone is too weak to merge on; a missing year or episode
-// would fold a film into a same-named episode. Unidentified results stay single.
 function groupKey(id: Identity | undefined): string | undefined {
   if (!id) return undefined;
   const title = normalizeTitle(id.title);
@@ -98,7 +94,6 @@ export function groupSearchResults(results: readonly SearchResult[]): SearchResu
     groups.push(group);
   });
 
-  // Groups lead and single releases follow; each part keeps the active sort order.
   return [
     ...groups.filter((group) => group.releases.length > 1),
     ...groups.filter((group) => group.releases.length === 1),

@@ -13,9 +13,7 @@ function readStoredTheme(): ThemePreference {
   try {
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (isThemePreference(raw)) return raw;
-  } catch {
-    /* empty */
-  }
+  } catch {}
   return "system";
 }
 

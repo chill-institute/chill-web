@@ -24,7 +24,6 @@ export async function syncMovieSourceFromSearch({
 }) {
   if (source === undefined) return;
 
-  // Latest-wins: overlapping loader runs must not let an older source overwrite a newer URL.
   const generation = ++movieSourceSyncGeneration;
   const run = async () => {
     if (generation !== movieSourceSyncGeneration) return;

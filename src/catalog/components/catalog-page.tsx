@@ -67,7 +67,6 @@ export function CatalogPage({ tab }: CatalogPageProps) {
   const settingsMutationPending = useIsMutating({ mutationKey: USER_SETTINGS_MUTATION_KEY }) > 0;
   const appSettings = configQuery.data ? toCatalogAppSettings(configQuery.data) : undefined;
   const sort = search.sort ?? catalogSortFromProto(appSettings?.sort);
-  // Deep-linked movie source is the render source of truth; settings sync persists it in the background.
   const effectiveMoviesSource = moviesURLSource ?? appSettings?.moviesSource;
   const effectiveTVShowsSource = tvShowsURLSource ?? TVShowsSource.TV_SHOWS_SOURCE_ALL_PROVIDERS;
   const settingsSettledForCatalog =
@@ -110,7 +109,6 @@ export function CatalogPage({ tab }: CatalogPageProps) {
         <TVShowsSourceSelect
           value={selectedTVShowsSource}
           onChange={(tvShowsSource) => {
-            // Intentionally not persisted: the picker is URL-only.
             void navigate({
               to: "/tv-shows",
               search: (prev) => ({ ...prev, source: tvShowsSource }),
@@ -196,7 +194,6 @@ export function CatalogPage({ tab }: CatalogPageProps) {
     return renderCatalog(effectiveMoviesSource ?? moviesSources[0], effectiveTVShowsSource);
   }
 
-  // A matching URL-sourced response can render without waiting on settings refresh latency.
   if (moviesURLSource !== undefined) {
     return renderCatalog(moviesURLSource, effectiveTVShowsSource);
   }

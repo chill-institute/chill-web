@@ -131,7 +131,6 @@ export function createApi({
       try {
         return await globalThis.fetch(input, init);
       } catch (error) {
-        // Browsers use different TypeError messages when fetch cannot get a response.
         if (error instanceof TypeError && !init?.signal?.aborted) {
           throw new ConnectError(
             "Network request failed",

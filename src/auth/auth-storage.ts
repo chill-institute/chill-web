@@ -82,9 +82,7 @@ function removeStorageItem(kind: "localStorage" | "sessionStorage", key: string)
 
   try {
     storage.removeItem(key);
-  } catch {
-    /* blocked or unavailable storage */
-  }
+  } catch {}
 }
 
 function readStoredToken() {

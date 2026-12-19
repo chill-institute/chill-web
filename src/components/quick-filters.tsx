@@ -31,8 +31,6 @@ type Props = {
   disabled?: boolean;
 };
 
-// Each option pins both a field and a direction; both directions are offered so the
-// select can always represent (and switch between) the sorts it exposes.
 const sortOptions = [
   { label: "↓ seeders", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.DESC },
   { label: "↑ seeders", sortBy: SortBy.SEEDERS, sortDirection: SortDirection.ASC },
@@ -42,8 +40,6 @@ const sortOptions = [
   { label: "↑ age", sortBy: SortBy.UPLOADED_AT, sortDirection: SortDirection.ASC },
 ] as const;
 
-// The value includes the direction so the select shows the active sort and
-// switching the same field to the opposite direction still fires onChange.
 function sortOptionValue(
   sortBy: ChillSettings["sortBy"],
   sortDirection: ChillSettings["sortDirection"],
@@ -51,7 +47,6 @@ function sortOptionValue(
   return `${String(sortBy)}:${String(sortDirection)}`;
 }
 
-// Highest first: 2160p → 720p, x265 → x264.
 const resolutionOrder = [...resolutionFilters].reverse();
 const codecOrder = [...codecFilters].reverse();
 

@@ -1,6 +1,3 @@
-/* Apps must declare `@custom-variant dark (&:where(.dark, .dark *));`
-   before importing this file so the dark-mode rules below resolve. */
-
 @source "./**/*.{ts,tsx}";
 
 @theme {
@@ -227,8 +224,6 @@
     line-height: 1.05;
   }
 
-  /* h4 is intentionally unstyled — consumers opt in to their own typography. */
-
   .kbd {
     @apply inline-flex items-center rounded-sm border border-transparent bg-hover px-[5px] text-xs leading-none text-fg-1;
     min-height: var(--control-h-xs);
@@ -408,18 +403,10 @@
   }
 }
 
-/* Tailwind v4 bakes `--tw-shadow` for the `shadow-press` utility at compile
-   time with the LIGHT mode value (stone-950), and the runtime
-   `.dark { --shadow-press: ...; }` token override doesn't propagate. Override
-   the utility's `--tw-shadow` directly in dark mode so the stamp matches the
-   dark `--color-border-strong`.
-   Lives outside @layer base so it actually beats Tailwind's utility layer. */
 .dark .shadow-press {
   --tw-shadow: 1px 1px 0 var(--color-stone-700);
 }
 
-/* Tailwind has no theme namespace for transition durations, so
-   `duration-fast` and friends need their own utilities. */
 @utility duration-fast {
   --tw-duration: var(--duration-fast);
   transition-duration: var(--duration-fast);

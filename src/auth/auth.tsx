@@ -30,7 +30,6 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-// crypto.getRandomValues (not crypto.randomUUID) so non-secure contexts and pre-Safari-15.4 / pre-FF-95 / pre-Chrome-92 still work.
 function generateAuthNonce(): string {
   const bytes = new Uint8Array(16);
   window.crypto.getRandomValues(bytes);
