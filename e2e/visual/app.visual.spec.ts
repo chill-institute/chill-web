@@ -45,6 +45,8 @@ const visualOptions = {
   stylePath: visualStylePath,
 };
 
+const panelVisualOptions = { ...visualOptions, fullPage: false, maxDiffPixelRatio: 0.005 };
+
 const movies = [
   movie({
     id: "m1",
@@ -646,18 +648,32 @@ test("search results grouped", async ({ authenticatedPage, mockRpc }) => {
 
 test("settings modal", async ({ authenticatedPage, mockRpc }) => {
   await freezeVisualClock(authenticatedPage);
-  await mockRpc(defaultMethods());
+  await mockRpc(
+    defaultMethods({
+      GetIndexers: indexersResponse([
+        indexer({ id: "one", name: "Tracker One", tags: ["movie-search", "tv-search"] }),
+        indexer({ id: "two", name: "Tracker Two", tags: ["movies", "audio"] }),
+        indexer({ id: "three", name: "Tracker Three", tags: ["tv"] }),
+      ]),
+    }),
+  );
 
   await authenticatedPage.goto("/movies");
   await authenticatedPage.getByRole("button", { name: "settings" }).click();
 
-  await expect(authenticatedPage.locator('[data-page="settings"]')).toBeVisible();
-  await expect(authenticatedPage.getByText("visual", { exact: true })).toBeVisible();
-  await expect(authenticatedPage.getByText("Search preferences", { exact: true })).toBeVisible();
-  await expect(
-    authenticatedPage.getByRole("checkbox", { name: "Smart search (beta)" }),
-  ).toBeVisible();
-  await expect(authenticatedPage).toHaveScreenshot("settings-modal.png", visualOptions);
+  const panel = authenticatedPage.locator('[data-page="settings"]');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("visual", { exact: true })).toBeVisible();
+  await expect(panel.getByText("User-interface theme", { exact: true })).toBeVisible();
+  await expect(panel).toHaveScreenshot("settings-modal.png", panelVisualOptions);
+  await panel.getByRole("button", { name: "Manage search preferences" }).click();
+  await expect(panel.getByRole("switch", { name: "Smart search (beta)" })).toBeVisible();
+  await expect(panel).toHaveScreenshot("settings-search.png", panelVisualOptions);
+  await panel.getByRole("button", { name: "Back to settings" }).click();
+  await panel.getByRole("button", { name: /^Manage trackers/ }).click();
+  await expect(panel.getByRole("checkbox", { name: "All trackers" })).toBeVisible();
+  await expect(panel.getByText("Movies · TV")).toBeVisible();
+  await expect(panel).toHaveScreenshot("settings-trackers.png", panelVisualOptions);
 });
 
 test("settings provider error", async ({ authenticatedPage, mockRpc }) => {
@@ -678,5 +694,8 @@ test("settings provider error", async ({ authenticatedPage, mockRpc }) => {
   await expect(
     authenticatedPage.getByText("Service temporarily unavailable. Please try again shortly."),
   ).toBeVisible({ timeout: 5000 });
-  await expect(authenticatedPage).toHaveScreenshot("settings-provider-error.png", visualOptions);
+  await expect(authenticatedPage.locator('[data-page="settings"]')).toHaveScreenshot(
+    "settings-provider-error.png",
+    panelVisualOptions,
+  );
 });

@@ -1,6 +1,6 @@
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Check } from "lucide-react";
+import { Check, Minus } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { cn } from "../../lib/cn";
@@ -29,7 +29,7 @@ export function Checkbox({ className, size, ...props }: CheckboxProps) {
       {...props}
     >
       <CheckboxPrimitive.Indicator>
-        <Check />
+        {props.indeterminate ? <Minus /> : <Check />}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

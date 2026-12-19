@@ -205,8 +205,8 @@ importers:
         specifier: ^2.16.0
         version: 2.17.0
       '@chill-institute/contracts':
-        specifier: 3.8.1
-        version: 3.8.1
+        specifier: 3.9.0
+        version: 3.9.0
       '@connectrpc/connect':
         specifier: ^2.2.0
         version: 2.4.1(@bufbuild/protobuf@2.17.0)
@@ -856,8 +856,8 @@ packages:
   '@bufbuild/protobuf@2.17.0':
     resolution: {integrity: sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==}
 
-  '@chill-institute/contracts@3.8.1':
-    resolution: {integrity: sha512-x6d5oifWiFNeuo9U2O3GgiHsFQaOP9xfUG0oY7cTdbpPkigVdkxTQAlTrQqj3E01GDic81eRL78s1O0bg30P4Q==}
+  '@chill-institute/contracts@3.9.0':
+    resolution: {integrity: sha512-c3gOSMYpwQMw8tgmLz1pJEqJarsQMPrnZKWIPdJQrqlNz0COJs9r00QwJteMCHK/nSmmMWleaNv/CGSo3B8kSw==}
 
   '@cloudflare/kv-asset-handler@0.5.1':
     resolution: {integrity: sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww==}
@@ -5572,7 +5572,7 @@ snapshots:
 
   '@bufbuild/protobuf@2.17.0': {}
 
-  '@chill-institute/contracts@3.8.1':
+  '@chill-institute/contracts@3.9.0':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 

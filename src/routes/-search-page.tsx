@@ -272,13 +272,13 @@ export function SearchPage() {
           <SettingsModal
             open={trackersOpen}
             onOpenChange={setTrackersOpen}
+            title="Trackers"
             description="choose which trackers to search."
           >
             <IndexersSection
               effective={effective}
-              indexerOptions={indexers.map(({ id, name }) => ({ id, label: name }))}
+              indexers={indexers}
               disabled={saveConfigMutation.isPending}
-              pending={false}
               persistPatch={(patch) =>
                 saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch))
               }
