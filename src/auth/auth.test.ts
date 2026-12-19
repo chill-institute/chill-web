@@ -3,16 +3,19 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   authCallbackHref,
   clearPendingAuthRedirectSearch,
-  clearStoredAuthState,
-  consumeCallbackToken,
   readPendingAuthRedirectSearch,
-  normalizeCallbackPath,
   prepareAuthSuccessURL,
   prepareSignInAgainURL,
+} from "./auth";
+import {
+  clearStoredAuthState,
+  consumeCallbackFailure,
+  consumeCallbackFailureAuthReset,
+  consumeCallbackToken,
+  normalizeCallbackPath,
   readAuthTokenFromLocation,
   storePendingCallbackURL,
-} from "./auth";
-import { consumeCallbackFailure, consumeCallbackFailureAuthReset } from "./auth-storage";
+} from "./auth-storage";
 
 function createMapStorage() {
   const storage = new Map<string, string>();

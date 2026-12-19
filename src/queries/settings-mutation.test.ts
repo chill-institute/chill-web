@@ -18,10 +18,10 @@ import {
   settingsSaveIsCurrent,
   stagedSettingsForSave,
   USER_SETTINGS_MUTATION_KEY,
-  USER_SETTINGS_QUERY_KEY,
   writeSmartSearch,
   type SettingsSave,
 } from "./settings-mutation";
+import { USER_SETTINGS_QUERY_KEY } from "@/queries/keys";
 import { searchGeneration } from "./search-generation";
 import { applyChillSettingsPatch, type UserSettings } from "@/lib/types";
 
