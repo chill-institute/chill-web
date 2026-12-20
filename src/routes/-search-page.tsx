@@ -103,7 +103,11 @@ export function SearchPage() {
   });
   const searchState = redesigned ? streamSearch : classicSearchState;
   const streamActive =
-    searchReady && redesigned && submittedQuery.length > 0 && streamEnabledIndexers.length > 0;
+    searchReady &&
+    redesigned &&
+    submittedQuery.length > 0 &&
+    enabledIndexers.length > 0 &&
+    streamEnabledIndexers.length > 0;
   const streamError = streamActive ? streamSearch.error : null;
   const behavior = appSettings?.searchResultDisplayBehavior;
   const isFastestMode = !redesigned && behavior === SearchResultDisplayBehavior.FASTEST;
@@ -169,6 +173,7 @@ export function SearchPage() {
 
   const renderPhase = (() => {
     if (!submittedQuery) return "idle";
+    if (!searchReady) return "loading";
     if (!enabledIndexers.length) return "no-trackers";
     if (isFastestMode ? fastestMode.state.tag === "loading" : searchState.hasPending)
       return "loading";
@@ -394,11 +399,9 @@ export function SearchPage() {
               saveConfigMutation.mutate(
                 (settings) => applyChillSettingsPatch(settings, { disabledIndexerIds }),
                 {
-                  onSuccess: (saved) => {
-                    setConfirmedDisabledIndexerIds(
-                      saved.search?.disabledIndexerIds ?? disabledIndexerIds,
-                    );
-                  },
+                  onSuccess: () => setConfirmedDisabledIndexerIds(null),
+                  onError: () => setConfirmedDisabledIndexerIds(null),
+                  onSettled: () => setConfirmedDisabledIndexerIds(null),
                 },
               );
             }}
