@@ -66,6 +66,7 @@ type ConfigInit = MessageInitShape<typeof UserSettingsSchema> & {
   otherFilters?: MessageInitShape<typeof SearchSettingsSchema>["otherFilters"];
   rememberQuickFilters?: boolean;
   resolutionFilters?: MessageInitShape<typeof SearchSettingsSchema>["resolutionFilters"];
+  searchRedesign?: boolean;
   searchResultDisplayBehavior?: SearchResultDisplayBehavior;
   searchResultTitleBehavior?: SearchResultTitleBehavior;
   sortBy?: SortBy;
@@ -113,6 +114,7 @@ export function userSettings(init?: ConfigInit) {
     otherFilters,
     rememberQuickFilters,
     resolutionFilters,
+    searchRedesign,
     searchResultDisplayBehavior,
     searchResultTitleBehavior,
     sortBy,
@@ -134,6 +136,7 @@ export function userSettings(init?: ConfigInit) {
         otherFilters: otherFilters ?? search?.otherFilters ?? [],
         rememberQuickFilters: rememberQuickFilters ?? search?.rememberQuickFilters ?? false,
         resolutionFilters: resolutionFilters ?? search?.resolutionFilters ?? [],
+        searchRedesign: searchRedesign ?? search?.searchRedesign,
         searchResultDisplayBehavior:
           searchResultDisplayBehavior ??
           search?.searchResultDisplayBehavior ??

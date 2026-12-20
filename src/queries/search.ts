@@ -1,5 +1,11 @@
 import { useLayoutEffect } from "react";
-import { skipToken, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { useApi } from "@/auth/api-context";
 import { useAuth } from "@/auth/auth";
@@ -15,7 +21,12 @@ function useLastSearchTrackers() {
   return useQuery<TrackerOutcome[]>({ queryKey: lastSearchKey, queryFn: skipToken }).data;
 }
 
-function useSearchQueries(query: string, enabledIndexers: UserIndexer[], generation: number) {
+function useSearchQueries(
+  query: string,
+  enabledIndexers: UserIndexer[],
+  generation: number,
+  enabled = true,
+) {
   const api = useApi();
   const auth = useAuth();
   const client = useQueryClient();
@@ -24,7 +35,7 @@ function useSearchQueries(query: string, enabledIndexers: UserIndexer[], generat
     queries: enabledIndexers.map((indexer) => ({
       queryKey: [...SEARCH_QUERY_KEY, generation, query, indexer.id],
       queryFn: ({ signal }: { signal: AbortSignal }) => api.search(query, indexer.id, signal),
-      enabled: auth.isAuthenticated && query.length > 0,
+      enabled: enabled && auth.isAuthenticated && query.length > 0,
     })),
     combine: (queries) => {
       const pendingCount = queries.filter((q) => q.isLoading).length;
@@ -80,13 +91,26 @@ function useSearchQueries(query: string, enabledIndexers: UserIndexer[], generat
   });
 
   useLayoutEffect(() => {
-    if (!auth.isAuthenticated || !query || !search.totalCount || !search.complete) return;
-    const previous = client.getQueryData<TrackerOutcome[]>(lastSearchKey);
-    if (previous && JSON.stringify(previous) === JSON.stringify(search.trackers)) return;
-    client.setQueryData(lastSearchKey, search.trackers);
-  }, [auth.isAuthenticated, client, query, search.complete, search.totalCount, search.trackers]);
+    if (!enabled || !auth.isAuthenticated || !query || !search.totalCount || !search.complete)
+      return;
+    cacheLastSearchTrackers(client, search.trackers);
+  }, [
+    auth.isAuthenticated,
+    client,
+    enabled,
+    query,
+    search.complete,
+    search.totalCount,
+    search.trackers,
+  ]);
 
   return search;
 }
 
-export { useLastSearchTrackers, useSearchQueries };
+function cacheLastSearchTrackers(client: QueryClient, trackers: readonly TrackerOutcome[]) {
+  const previous = client.getQueryData<TrackerOutcome[]>(lastSearchKey);
+  if (previous && JSON.stringify(previous) === JSON.stringify(trackers)) return;
+  client.setQueryData(lastSearchKey, trackers);
+}
+
+export { cacheLastSearchTrackers, useLastSearchTrackers, useSearchQueries };

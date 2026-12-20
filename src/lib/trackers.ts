@@ -4,6 +4,16 @@ import type { UserIndexer } from "@/lib/types";
 
 export const trackerCategories = ["Movies", "TV", "Anime", "Music", "Books"] as const;
 
+export type TrackerLiveStatus =
+  | "pending"
+  | "searching"
+  | "succeeded"
+  | "empty"
+  | "late"
+  | "error"
+  | "canceled"
+  | "skipped";
+
 export type TrackerOutcome = {
   id: string;
   failed: boolean;
@@ -11,6 +21,7 @@ export type TrackerOutcome = {
   elapsedMs?: number;
   pending?: boolean;
   late?: boolean;
+  status?: TrackerLiveStatus;
 };
 
 export type TrackerHealth = {
@@ -67,13 +78,39 @@ function formatElapsed(elapsedMs: number) {
   return `${(elapsedMs / 1000).toFixed(1)}s`;
 }
 
+function withElapsed(label: string, elapsedMs: number | undefined) {
+  return elapsedMs ? `${label} · ${formatElapsed(elapsedMs)}` : label;
+}
+
 export function trackerLiveStatus(outcome: TrackerOutcome): string {
+  switch (outcome.status) {
+    case "pending":
+      return "queued";
+    case "searching":
+      return "searching";
+    case "late":
+      return "late";
+    case "canceled":
+      return "canceled";
+    case "skipped":
+      return "skipped";
+    case "empty":
+      return withElapsed("done · no matches", outcome.elapsedMs);
+    case "succeeded":
+      return outcome.count
+        ? withElapsed(`done · ${resultLabel(outcome.count)}`, outcome.elapsedMs)
+        : withElapsed("done · no matches", outcome.elapsedMs);
+    case "error":
+      return outcome.count ? `error · ${resultLabel(outcome.count)}` : "error";
+    case undefined:
+      break;
+  }
   if (outcome.pending) return outcome.late ? "late" : "searching";
   if (outcome.failed) {
     return outcome.count ? `error · ${resultLabel(outcome.count)}` : "error";
   }
   const base = outcome.count ? `done · ${resultLabel(outcome.count)}` : "done · no matches";
-  return outcome.elapsedMs ? `${base} · ${formatElapsed(outcome.elapsedMs)}` : base;
+  return withElapsed(base, outcome.elapsedMs);
 }
 
 export function nextDisabledIndexerIds(
