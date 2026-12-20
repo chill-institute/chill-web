@@ -5,7 +5,7 @@ import type { SearchStreamEvent } from "@chill-institute/contracts/chill/v4/api_
 
 import { useApi } from "@/auth/api-context";
 import { useAuth } from "@/auth/auth";
-import { isIgnorableAbortError, localizeError } from "@/auth/errors";
+import { localizeError } from "@/auth/errors";
 import type { SearchMode } from "@/lib/search-mode";
 import {
   initialSearchStreamState,
@@ -111,13 +111,7 @@ export function createSearchStreamSession(): SearchStreamSession {
           apply({ type: "fail", streamId, failure: incompleteFailure });
         }
       } catch (error) {
-        if (
-          controller.signal.aborted ||
-          isIgnorableAbortError(error) ||
-          active?.streamId !== streamId
-        ) {
-          return;
-        }
+        if (controller.signal.aborted || active?.streamId !== streamId) return;
         apply({ type: "fail", streamId, failure: failureFromError(error) });
       } finally {
         if (active?.streamId === streamId) active = null;
@@ -168,7 +162,13 @@ export function useSearchStream({
     generation,
     enabledIndexers.map((indexer) => indexer.id).sort(),
   ]);
-  const active = mode === "redesign" && enabled;
+  const active =
+    mode === "redesign" &&
+    enabled &&
+    auth.isAuthenticated &&
+    query.length > 0 &&
+    enabledIndexers.length > 0 &&
+    state.query === query;
 
   useLayoutEffect(() => {
     if (
@@ -197,19 +197,11 @@ export function useSearchStream({
   ]);
 
   useLayoutEffect(() => {
-    if (!auth.isAuthenticated || state.query !== query) return;
+    if (!active) return;
     if (state.phase !== "complete" && state.phase !== "failed") return;
     if (state.selectedTrackerIds.length === 0) return;
     cacheLastSearchTrackers(queryClient, state.trackers);
-  }, [
-    auth.isAuthenticated,
-    query,
-    queryClient,
-    state.phase,
-    state.query,
-    state.selectedTrackerIds.length,
-    state.trackers,
-  ]);
+  }, [active, queryClient, state.phase, state.selectedTrackerIds.length, state.trackers]);
 
   const view = selectSearchStreamView(
     active ? state : initialSearchStreamState(),

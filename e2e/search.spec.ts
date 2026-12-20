@@ -1,6 +1,7 @@
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { expect, fulfillSubmittedSettings, test } from "./support/fixtures";
 import {
+  cachedUserSettings,
   indexer,
   indexersResponse,
   searchResponse,
@@ -13,7 +14,9 @@ import {
   ResolutionFilter,
   SearchCompletion,
   SearchStreamDoneSchema,
+  SearchStreamErrorSchema,
   SearchStreamEventSchema,
+  SearchStreamFailureSchema,
   SearchStreamPreviewReadySchema,
   SearchStreamStartedSchema,
   SearchStreamTrackerSchema,
@@ -137,6 +140,76 @@ function connectStreamBody(events: SearchStreamEvent[]) {
     offset += chunk.length;
   }
   return Buffer.from(body);
+}
+
+function startedEvent(sequence: number, trackerIds: string[]) {
+  return create(SearchStreamEventSchema, {
+    sequence: BigInt(sequence),
+    event: {
+      case: "started",
+      value: create(SearchStreamStartedSchema, { query: "ubuntu", trackerIds }),
+    },
+  });
+}
+
+function trackerEvent(
+  sequence: number,
+  trackerId: string,
+  status: SearchTrackerEventStatus,
+  results: SearchResult[] = [],
+) {
+  return create(SearchStreamEventSchema, {
+    sequence: BigInt(sequence),
+    event: {
+      case: "tracker",
+      value: create(SearchStreamTrackerSchema, { trackerId, status, results }),
+    },
+  });
+}
+
+function previewReadyEvent(sequence: number, selectedTrackers = 3, quorum = 2) {
+  return create(SearchStreamEventSchema, {
+    sequence: BigInt(sequence),
+    event: {
+      case: "previewReady",
+      value: create(SearchStreamPreviewReadySchema, {
+        selectedTrackers,
+        nonemptyTrackers: quorum,
+        quorum,
+      }),
+    },
+  });
+}
+
+function streamErrorEvent(sequence: number, message: string) {
+  return create(SearchStreamEventSchema, {
+    sequence: BigInt(sequence),
+    event: {
+      case: "error",
+      value: create(SearchStreamErrorSchema, {
+        failure: create(SearchStreamFailureSchema, {
+          code: "internal",
+          message,
+          retryable: true,
+        }),
+        completion: SearchCompletion.PARTIAL,
+        totalResults: 3n,
+      }),
+    },
+  });
+}
+
+function doneEvent(sequence: number, totalResults = 0n) {
+  return create(SearchStreamEventSchema, {
+    sequence: BigInt(sequence),
+    event: {
+      case: "done",
+      value: create(SearchStreamDoneSchema, {
+        completion: SearchCompletion.FINAL,
+        totalResults,
+      }),
+    },
+  });
 }
 
 test.describe("search page", () => {
@@ -1200,5 +1273,191 @@ test.describe("search page", () => {
     await expect(rows).toHaveCount(3);
     await expect(authenticatedPage.getByText("Ubuntu Late C")).toBeVisible();
     await expect(authenticatedPage.getByText("Found 1 more result")).toBeHidden();
+  });
+  test("stale cached searchRedesign does not start SearchStream before fresh settings", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    let streamRequests = 0;
+    const heldSettings: Array<() => void> = [];
+    await mockRpc(
+      defaultMethods({
+        GetIndexers: indexersResponse([indexer({ id: "yts", name: "YTS" })]),
+      }),
+    );
+    await authenticatedPage.addInitScript(
+      (cached) => {
+        window.localStorage.setItem("chill.user-settings.v1", cached);
+      },
+      cachedUserSettings({ searchRedesign: true }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
+      await new Promise<void>((resolve) => heldSettings.push(resolve));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(userSettings()),
+      });
+    });
+    await authenticatedPage.route("**/chill.v4.UserService/Search", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(
+          searchResponse("ubuntu", [
+            searchResult({
+              id: "classic",
+              title: "Classic Result",
+              indexer: "yts",
+              source: "YTS",
+            }),
+          ]),
+        ),
+      }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamRequests += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody([startedEvent(1, ["yts"]), doneEvent(2)]),
+      });
+    });
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect.poll(() => heldSettings.length).toBeGreaterThan(0);
+    await authenticatedPage.waitForTimeout(150);
+    expect(streamRequests).toBe(0);
+
+    heldSettings.shift()?.();
+    await expect(authenticatedPage.getByText("Classic Result")).toBeVisible();
+    expect(streamRequests).toBe(0);
+  });
+
+  test("does not leak stream notices on idle search", async ({ authenticatedPage, mockRpc }) => {
+    const results = [
+      searchResult({ id: "a", title: "Ubuntu Stream A", indexer: "yts", source: "YTS" }),
+      searchResult({ id: "b", title: "Ubuntu Stream B", indexer: "rarbg", source: "RARBG" }),
+      searchResult({ id: "c", title: "Ubuntu Stream C", indexer: "slow", source: "SlowTracker" }),
+    ];
+    const events = [
+      startedEvent(1, ["yts", "rarbg", "slow"]),
+      trackerEvent(2, "yts", SearchTrackerEventStatus.SUCCEEDED, [results[0]]),
+      trackerEvent(3, "rarbg", SearchTrackerEventStatus.SUCCEEDED, [results[1]]),
+      previewReadyEvent(4),
+      trackerEvent(5, "slow", SearchTrackerEventStatus.SUCCEEDED, [results[2]]),
+      streamErrorEvent(6, "Search failed halfway."),
+    ];
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({ searchRedesign: true }),
+        GetIndexers: indexersResponse(fastestModeIndexers()),
+      }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody(events),
+      }),
+    );
+
+    await authenticatedPage.goto("/search");
+    const input = authenticatedPage.getByRole("textbox", { name: "Search query" });
+    await input.fill("ubuntu");
+    await input.press("Enter");
+    await expect(authenticatedPage).toHaveURL(/\/search\?q=ubuntu/);
+    await expect(authenticatedPage.getByText("Ubuntu Stream A")).toBeVisible();
+    await expect(authenticatedPage.getByText("Search failed halfway.")).toBeVisible();
+    await expect(authenticatedPage.getByText("Found 1 more result")).toBeVisible();
+
+    await authenticatedPage.goBack();
+    await expect(authenticatedPage).toHaveURL(/\/search$/);
+    await expect(authenticatedPage.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
+    await expect(authenticatedPage.getByText("Found 1 more result")).toBeHidden();
+    await expect(authenticatedPage.getByRole("button", { name: "Update" })).toHaveCount(0);
+  });
+
+  test("does not leak stream notices when all trackers turn off", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    const results = [
+      searchResult({ id: "a", title: "Ubuntu Stream A", indexer: "yts", source: "YTS" }),
+      searchResult({ id: "b", title: "Ubuntu Stream B", indexer: "slow", source: "SlowTracker" }),
+    ];
+    const events = [
+      startedEvent(1, ["yts", "slow"]),
+      trackerEvent(2, "yts", SearchTrackerEventStatus.SUCCEEDED, [results[0]]),
+      previewReadyEvent(3, 2, 1),
+      trackerEvent(4, "slow", SearchTrackerEventStatus.SUCCEEDED, [results[1]]),
+      streamErrorEvent(5, "Search failed halfway."),
+    ];
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({ searchRedesign: true }),
+        GetIndexers: indexersResponse([indexer({ id: "yts", name: "YTS" })]),
+      }),
+    );
+    await authenticatedPage.route(
+      "**/chill.v4.UserService/SaveUserSettings",
+      fulfillSubmittedSettings,
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody(events),
+      }),
+    );
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect(authenticatedPage.getByText("Search failed halfway.")).toBeVisible();
+    await expect(authenticatedPage.getByText("Found 1 more result")).toBeVisible();
+
+    await authenticatedPage.getByRole("button", { name: "trackers" }).click();
+    await authenticatedPage.getByRole("checkbox", { name: "YTS", exact: true }).click();
+    await authenticatedPage.getByRole("button", { name: "Done" }).click();
+
+    await expect(authenticatedPage.getByText("no trackers enabled.")).toBeVisible();
+    await expect(authenticatedPage.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
+    await expect(authenticatedPage.getByText("Found 1 more result")).toBeHidden();
+    await expect(authenticatedPage.getByRole("button", { name: "Update" })).toHaveCount(0);
+  });
+
+  test("waits for SaveUserSettings before restarting SearchStream after tracker toggle", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    let streamRequests = 0;
+    const heldSaves: Array<() => void> = [];
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({ searchRedesign: true }),
+      }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamRequests += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody([startedEvent(1, ["yts", "rarbg"]), doneEvent(2)]),
+      });
+    });
+    await authenticatedPage.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
+      await new Promise<void>((resolve) => heldSaves.push(resolve));
+      await fulfillSubmittedSettings(route);
+    });
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect.poll(() => streamRequests).toBe(1);
+    await authenticatedPage.getByRole("button", { name: "trackers" }).click();
+    await authenticatedPage.getByRole("checkbox", { name: "RARBG", exact: true }).click();
+    await expect.poll(() => heldSaves.length).toBeGreaterThan(0);
+    await authenticatedPage.waitForTimeout(150);
+    expect(streamRequests).toBe(1);
+
+    heldSaves.shift()?.();
+    await expect.poll(() => streamRequests).toBe(2);
   });
 });

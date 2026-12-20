@@ -264,6 +264,32 @@ describe("search stream session", () => {
     });
   });
 
+  it("surfaces an unrequested canceled stream and keeps partial results", async () => {
+    const { client, calls } = controllableClient();
+    const searchStream = vi.fn(client.searchStream);
+    const session = createSearchStreamSession();
+    const streamClient = { searchStream };
+
+    const finished = session.start({
+      query: "dune",
+      mode: "redesign",
+      client: streamClient,
+    });
+    calls[0].push(started(1, ["yts", "slow"]));
+    calls[0].push(tracker(2, "yts", SearchTrackerEventStatus.SUCCEEDED, [result("a")]));
+    calls[0].fail(new ConnectError("stream canceled", Code.Canceled));
+    await finished;
+
+    const state = session.getState();
+    expect(searchStream).toHaveBeenCalledTimes(1);
+    expect(state.phase).toBe("failed");
+    expect(state.results.map((item) => item.id)).toEqual(["a"]);
+    expect(state.error).not.toBeNull();
+    expect(state.trackers.find((item) => item.id === "slow")).toMatchObject({
+      status: "canceled",
+    });
+  });
+
   it("keeps partial results when the transport fails after events", async () => {
     const { client, calls } = controllableClient();
     const searchStream = vi.fn(client.searchStream);
