@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Compass } from "lucide-react";
+import { ArrowLeft, ArrowRight, Compass } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { PosterCard } from "@/ui/components/poster-card";
 import { StatusPanel } from "@/ui/components/status-panel";
@@ -43,14 +43,20 @@ export function Status() {
       description="Check the address and try again."
       icon={<Compass />}
     >
-      <Button>go back</Button>
+      <Button variant="primary">
+        <ArrowLeft data-icon="inline-start" />
+        go back
+      </Button>
     </StatusPanel>
   );
 }
 export function BrandedPanel() {
   return (
-    <AuthPage title="Welcome to The Institute" description="Use your put.io account to continue.">
-      <Button variant="primary">sign in</Button>
+    <AuthPage title="Welcome to The Institute">
+      <Button variant="primary" size="hero">
+        sign in with put.io
+        <ArrowRight data-icon="inline-end" />
+      </Button>
     </AuthPage>
   );
 }

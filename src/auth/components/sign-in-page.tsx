@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { ExternalLink, Loader } from "lucide-react";
+import { ArrowRight, Loader, RefreshCw } from "lucide-react";
 
 import { AuthPage } from "@/ui/components/auth-page";
 import { Button } from "@/ui/components/ui/button";
@@ -123,6 +123,7 @@ export function SignInPage() {
     window.location.href = getPutioStartURL(prepareAuthSuccessURL(authSuccessURL));
   }
 
+  const retry = error && error.type !== SESSION_EXPIRED_ERROR;
   return (
     <AuthPage title="Welcome to The Institute">
       {error ? (
@@ -154,9 +155,9 @@ export function SignInPage() {
         >
           {loading === "sign-in" ? (
             <Loader className="motion-safe:animate-spin" data-icon="inline-start" />
-          ) : (
-            <ExternalLink data-icon="inline-start" />
-          )}
+          ) : retry ? (
+            <RefreshCw data-icon="inline-start" />
+          ) : null}
           <span>
             {error?.type === SESSION_EXPIRED_ERROR
               ? "sign in again"
@@ -164,6 +165,7 @@ export function SignInPage() {
                 ? "try again"
                 : "sign in with put.io"}
           </span>
+          {loading !== "sign-in" && !retry ? <ArrowRight data-icon="inline-end" /> : null}
         </Button>
       </div>
     </AuthPage>

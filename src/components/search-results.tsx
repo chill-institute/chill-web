@@ -156,7 +156,7 @@ function DesktopResultCells({ result }: { result: SearchResult }) {
       <td className="px-2 py-2.5 text-center align-middle whitespace-nowrap">
         {sendable ? <CopyButton variant="icon" value={result.link} /> : null}
       </td>
-      <td className="w-[140px] py-2.5 pr-2.5 pl-1 align-middle whitespace-nowrap">
+      <td className="w-[140px] py-2.5 pr-2.5 pl-1 text-center align-middle whitespace-nowrap">
         {sendable ? (
           <AddTransferButton className="w-full" url={result.link}>
             send to put.io
