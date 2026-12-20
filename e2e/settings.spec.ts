@@ -134,6 +134,32 @@ test.describe("settings", () => {
   }
 
   for (const width of [375, 1280]) {
+    test(`aligns the settings folder picker at ${width}px`, async ({
+      authenticatedPage: page,
+      mockRpc,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await mockRpc(
+        baseSettingsMethods({
+          GetFolder: folderResponse(userFile({ id: 0n, name: "your files" }), []),
+        }),
+      );
+      await page.goto("/");
+      await page.getByRole("button", { name: "settings" }).click();
+      const trigger = folderTrigger(page);
+      await trigger.click();
+      const picker = await stableElementBox(folderPicker(page));
+      const button = await stableElementBox(trigger);
+      if (width === 375) {
+        expect(
+          Math.abs(picker.x + picker.width / 2 - (button.x + button.width / 2)),
+        ).toBeLessThanOrEqual(0.5);
+      } else {
+        expect(picker.x + picker.width).toBeCloseTo(button.x + button.width, 0);
+      }
+    });
+
     for (const outcome of ["success", "error"] as const) {
       for (const surface of ["page", "modal"] as const) {
         test(`keeps settings sections in place after delayed ${outcome} at ${width}px in ${surface}`, async ({

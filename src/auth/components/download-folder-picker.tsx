@@ -39,11 +39,14 @@ export function DownloadFolderPicker({
   onSave,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | undefined>(undefined);
+  const [container, setContainer] = useState<HTMLElement | undefined>(undefined);
   const pickerRootRef = useCallback((node: HTMLSpanElement | null) => {
-    setPortalContainer(node?.closest<HTMLElement>('[data-slot="drawer-content"]') ?? undefined);
+    setContainer(
+      node?.closest<HTMLElement>('[data-slot="drawer-content"], [data-slot="dialog-content"]') ??
+        undefined,
+    );
   }, []);
-  const nestedInDrawer = portalContainer !== undefined;
+  const nestedInDrawer = container?.dataset.slot === "drawer-content";
   const trigger = renderTrigger ? (
     renderTrigger(open)
   ) : (
@@ -58,12 +61,12 @@ export function DownloadFolderPicker({
         <PopoverTrigger render={trigger} />
 
         <PopoverContent
-          align="center"
+          align={container?.dataset.slot === "dialog-content" ? "end" : "center"}
           aria-label={`choose ${purpose}`}
           size="flush"
           elevation="raised"
           className="w-[296px] min-w-[296px] max-w-[296px]"
-          portalContainer={portalContainer}
+          portalContainer={nestedInDrawer ? container : undefined}
           role="dialog"
           sideOffset={8}
         >
