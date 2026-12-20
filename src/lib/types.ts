@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { clearField, create } from "@bufbuild/protobuf";
 import {
   SEARCH_SETTINGS_FALLBACKS,
   withSearchSettingsDefaults,
@@ -153,11 +153,17 @@ export function resetChillSettings(
   settings: UserSettings,
   preferences: ChillSettingsDefaults = defaultUserSettings,
 ): UserSettings {
+  const search = create(SearchSettingsSchema, {
+    ...preferences,
+    disabledIndexerIds: settings.search?.disabledIndexerIds ?? [],
+  });
+  if (settings.search?.searchRedesign === undefined) {
+    clearField(search, SearchSettingsSchema.field.searchRedesign);
+  } else {
+    search.searchRedesign = settings.search.searchRedesign;
+  }
   return create(UserSettingsSchema, {
     ...settings,
-    search: create(SearchSettingsSchema, {
-      ...preferences,
-      disabledIndexerIds: settings.search?.disabledIndexerIds ?? [],
-    }),
+    search,
   });
 }

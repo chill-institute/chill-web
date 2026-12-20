@@ -18,6 +18,7 @@ import {
   settingsSaveIsCurrent,
   stagedSettingsForSave,
   USER_SETTINGS_MUTATION_KEY,
+  writeSearchPreferences,
   writeSearchRedesign,
   writeSmartSearch,
   type SettingsSave,
@@ -25,7 +26,7 @@ import {
 import { USER_SETTINGS_QUERY_KEY } from "@/queries/keys";
 import { searchGeneration } from "./search-generation";
 import { withSaveUserSettingsResponseDefaults } from "@/api/settings-defaults";
-import { applyChillSettingsPatch, type UserSettings } from "@/lib/types";
+import { applyChillSettingsPatch, resetChillSettings, type UserSettings } from "@/lib/types";
 
 function settings(folderId: bigint): UserSettings {
   return create(UserSettingsSchema, {
@@ -474,11 +475,23 @@ async function saveSearchRedesign({
   };
 }
 
+const resetSearch = writeSmartSearch(resetChillSettings);
+
+function sparseSearchSettingsResponse() {
+  return create(UserSettingsSchema, {
+    search: create(SearchSettingsSchema, { filterNastyResults: false }),
+    catalog: create(CatalogSettingsSchema),
+    download: create(DownloadSettingsSchema),
+  });
+}
+
 describe("search redesign saves", () => {
   it("sends an explicit true search redesign write and caches the saved value", async () => {
     const result = await saveSearchRedesign({
       cached: searchRedesignSettings(false),
-      save: (current) => applyChillSettingsPatch(current, { searchRedesign: true }),
+      save: writeSearchRedesign((current) =>
+        applyChillSettingsPatch(current, { searchRedesign: true }),
+      ),
       serverResponds: (sent) => sent,
     });
 
@@ -501,16 +514,53 @@ describe("search redesign saves", () => {
     expect(result.saved?.search?.searchRedesign).toBe(false);
   });
 
+  it("sends search redesign when writeSearchPreferences marks it", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(false),
+      save: writeSearchPreferences((current) =>
+        applyChillSettingsPatch(current, { searchRedesign: true, smartSearch: true }),
+      ),
+      serverResponds: (sent) => sent,
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(true);
+    expect(result.requestSearchRedesign).toBe(true);
+  });
+
+  it("leaves search redesign out of a domain-only update", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(true),
+      save: () =>
+        create(UserSettingsSchema, {
+          download: create(DownloadSettingsSchema, { folderId: 7n }),
+        }),
+      serverResponds: sparseSearchSettingsResponse,
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(false);
+    expect(result.saved?.search?.searchRedesign).toBe(true);
+  });
+
+  it("leaves search redesign out of an unmarked direct settings update", async () => {
+    const update = applyChillSettingsPatch(searchRedesignSettings(true), {
+      filterNastyResults: false,
+    });
+
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(true),
+      save: update,
+      serverResponds: sparseSearchSettingsResponse,
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(false);
+    expect(result.saved?.search?.searchRedesign).toBe(true);
+  });
+
   it("leaves search redesign out of unrelated saves and preserves stored true", async () => {
     const result = await saveSearchRedesign({
       cached: searchRedesignSettings(true),
       save: (current) => applyChillSettingsPatch(current, { filterNastyResults: false }),
-      serverResponds: () =>
-        create(UserSettingsSchema, {
-          search: create(SearchSettingsSchema, { filterNastyResults: false }),
-          catalog: create(CatalogSettingsSchema),
-          download: create(DownloadSettingsSchema),
-        }),
+      serverResponds: sparseSearchSettingsResponse,
     });
 
     expect(result.requestSetsSearchRedesign).toBe(false);
@@ -521,15 +571,69 @@ describe("search redesign saves", () => {
     const result = await saveSearchRedesign({
       cached: searchRedesignSettings(false),
       save: (current) => applyChillSettingsPatch(current, { filterNastyResults: false }),
-      serverResponds: () =>
-        create(UserSettingsSchema, {
-          search: create(SearchSettingsSchema, { filterNastyResults: false }),
-          catalog: create(CatalogSettingsSchema),
-          download: create(DownloadSettingsSchema),
-        }),
+      serverResponds: sparseSearchSettingsResponse,
     });
 
     expect(result.requestSetsSearchRedesign).toBe(false);
     expect(result.saved?.search?.searchRedesign).toBe(false);
+  });
+
+  it("preserves search redesign and omits it on the wire when reset", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(true),
+      save: resetSearch,
+      serverResponds: sparseSearchSettingsResponse,
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(false);
+    expect(result.saved?.search?.searchRedesign).toBe(true);
+  });
+
+  it("passes the last server-confirmed search redesign value to each queued save", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { gcTime: Infinity, retry: false } },
+    });
+    client.setQueryData(USER_SETTINGS_QUERY_KEY, searchRedesignSettings(false));
+    let releaseFirstSave!: () => void;
+    const firstSaveGate = new Promise<void>((resolve) => {
+      releaseFirstSave = resolve;
+    });
+    const confirmedPerSave: (boolean | undefined)[] = [];
+    const api = {
+      getUserSettings: vi.fn(async () => searchRedesignSettings(false)),
+      saveUserSettings: vi.fn(
+        async (next: UserSettings, _smart?: boolean, confirmedSearchRedesign?: boolean) => {
+          confirmedPerSave.push(confirmedSearchRedesign);
+          if (confirmedPerSave.length === 1) {
+            await firstSaveGate;
+            throw new Error("save failed");
+          }
+          return next;
+        },
+      ),
+    };
+    const save = (update: SettingsSave) =>
+      executeUserSettingsMutation({
+        api,
+        queryClient: client,
+        update,
+        writeCachedSettings: vi.fn(),
+      });
+
+    const failedWrite = save(
+      writeSearchRedesign((current) => applyChillSettingsPatch(current, { searchRedesign: true })),
+    );
+    await vi.waitFor(() => expect(api.saveUserSettings).toHaveBeenCalledTimes(1));
+    const queued = save((current) =>
+      applyChillSettingsPatch(current, { filterNastyResults: false }),
+    );
+    await vi.waitFor(() =>
+      expect(client.isMutating({ mutationKey: USER_SETTINGS_MUTATION_KEY })).toBe(2),
+    );
+    releaseFirstSave();
+    await expect(failedWrite).rejects.toThrow("save failed");
+    await queued;
+
+    expect(confirmedPerSave).toEqual([false, false]);
   });
 });
