@@ -14,6 +14,10 @@ institute can save your sign-in.
 Search for a title or browse movies and TV shows. Choose a release and select
 **send to put.io** to start a transfer.
 
+If you see **unconfirmed**, the transfer may have started. Select
+**check transfers** to open [your transfers](https://put.io/transfers).
+Only send the release again if it’s missing from the list.
+
 Your put.io account handles the transfer. If it stalls, try another release
 or indexer. Report failures that repeat across results.
 

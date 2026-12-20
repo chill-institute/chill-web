@@ -88,8 +88,15 @@ values, and inline styles. Exceptions and contracts live in
 [vite.config.ts](./vite.config.ts).
 
 Use lucide icons with component-supported sizing and `data-icon` where
-expected. Emoji appear only in the results-table action-column marker (🤠) and
-the search empty states (🤠, 🤨).
+expected. Center toast icons on the first line of text, even when the message
+wraps.
+
+Reserve emoji for these cues:
+
+- 🤠 marks the results table’s action column and searches with no matches.
+- 🤨 means filters hide all results.
+- 📡 marks tracker problems and failed searches.
+- 🍿 and 📺 mark empty movie and TV catalogs, respectively.
 
 ## Loading transitions
 
