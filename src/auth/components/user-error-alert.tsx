@@ -16,12 +16,7 @@ function renderAction(action: LocalizedErrorRecoveryAction, onSignInAgain: () =>
   switch (action.kind) {
     case "retry":
       return (
-        <Button
-          key={action.kind}
-          variant="outline"
-          size="sm"
-          onClick={() => window.location.reload()}
-        >
+        <Button key={action.kind} size="sm" onClick={() => window.location.reload()}>
           <RefreshCw />
           {action.label}
         </Button>

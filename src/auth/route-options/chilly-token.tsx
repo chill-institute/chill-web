@@ -35,9 +35,8 @@ function ChillyTokenPage() {
           <ShieldAlert className="size-4" />
         </span>
         <p className="m-0">
-          Treat this token like a password. Anyone with it can act as your account. Signing out
-          doesn't revoke it; removing chill.institute's access in your put.io settings does, within
-          a day.
+          Anyone with this token can use your account, even after you sign out. To revoke it, remove
+          chill.institute from your put.io settings. This can take up to 24 hours.
         </p>
       </div>
 
@@ -65,11 +64,7 @@ function ChillyTokenPage() {
               value={auth.authToken}
               className="flex-1"
             />
-            <Button
-              variant="outline"
-              className="shrink-0"
-              onClick={() => setRevealed((current) => !current)}
-            >
+            <Button className="shrink-0" onClick={() => setRevealed((current) => !current)}>
               {revealed ? <EyeOff data-icon="inline-start" /> : <Eye data-icon="inline-start" />}
               <span>{revealed ? "hide" : "show"}</span>
             </Button>

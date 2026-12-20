@@ -1,17 +1,11 @@
-import type { ElementType, ReactNode } from "react";
-
-import { FullscreenCenter } from "./fullscreen-center";
+import type { ComponentProps, ReactNode } from "react";
+import { PagePanel } from "./page-panel";
 import { cn } from "../lib/cn";
 
-type StatusPanelProps = {
+type StatusPanelProps = Omit<ComponentProps<typeof PagePanel>, "slot" | "emblem"> & {
   icon: ReactNode;
   title: ReactNode;
-  description?: ReactNode;
   tone?: "neutral" | "error";
-  children?: ReactNode;
-  className?: string;
-  contentClassName?: string;
-  as?: ElementType;
 };
 
 const toneClassName = {
@@ -19,48 +13,17 @@ const toneClassName = {
   error: "border-error-border bg-error-bg text-error-text",
 } as const;
 
-function StatusPanel({
-  icon,
-  title,
-  description,
-  tone = "neutral",
-  children,
-  className,
-  contentClassName = "max-w-[480px]",
-  as: Root = "main",
-}: StatusPanelProps) {
-  return (
-    <FullscreenCenter as={Root} contentClassName={contentClassName}>
-      <div
-        data-slot="status-panel"
-        className={cn(
-          "border-border-strong bg-surface shadow-press w-full overflow-hidden rounded-xl border",
-          className,
-        )}
-      >
-        <div className="border-border-strong flex flex-col items-center gap-4 border-b px-7 py-6 text-center">
-          <div
-            aria-hidden="true"
-            className={cn(
-              "flex size-14 items-center justify-center rounded-full border [&_svg]:size-7",
-              toneClassName[tone],
-            )}
-          >
-            {icon}
-          </div>
-          <div className="min-w-0 w-full">
-            <h1 className="m-0 text-2xl leading-tight sm:text-3xl">{title}</h1>
-            {description ? (
-              <p className="text-fg-3 mx-auto mt-3 max-w-prose text-sm leading-[1.35]">
-                {description}
-              </p>
-            ) : null}
-          </div>
-        </div>
-        {children ? <div className="flex flex-col gap-4 px-7 py-6">{children}</div> : null}
-      </div>
-    </FullscreenCenter>
+export function StatusPanel({ icon, tone = "neutral", ...props }: StatusPanelProps) {
+  const emblem = (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "flex size-14 items-center justify-center rounded-full border [&_svg]:size-7",
+        toneClassName[tone],
+      )}
+    >
+      {icon}
+    </div>
   );
+  return <PagePanel slot="status-panel" emblem={emblem} {...props} />;
 }
-
-export { StatusPanel };

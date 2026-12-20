@@ -13,6 +13,8 @@ test("footer opens public documents in the same tab", async ({
 }) => {
   await mockRpc({ GetUserSettings: userSettings(), ListBinges: bingesResponse([]) });
   await page.goto("/");
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await expect(page.getByRole("banner")).toHaveCount(1);
   for (const name of ["about", "privacy", "help"]) {
     await page.getByRole("contentinfo").getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(`/${name}`);
@@ -20,7 +22,7 @@ test("footer opens public documents in the same tab", async ({
 });
 
 for (const [path, heading] of [
-  ["about", "What matters"],
+  ["about", "About The Institute"],
   ["privacy", "Crash reports"],
   ["help", "Sign in"],
 ]) {
@@ -29,7 +31,9 @@ for (const [path, heading] of [
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(`/${path}`);
     await expect(page).toHaveTitle(new RegExp(`^${path} · chill[.]institute$`, "i"));
-    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("main").getByRole("heading", { name: heading, exact: true }),
+    ).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
@@ -201,4 +205,21 @@ test.describe("shell search form", () => {
     await authenticatedPage.goBack();
     await expect.poll(() => new URL(authenticatedPage.url()).pathname).toBe("/");
   });
+});
+
+test("outage actions fit the panel at double text size", async ({ page }) => {
+  await page.route("**/healthz", (route) => route.fulfill({ status: 503 }));
+  await page.setViewportSize({ width: 640, height: 1100 });
+  await page.goto("/movies");
+  await page.getByRole("button", { name: "reload" }).waitFor();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  for (const action of [
+    page.getByRole("button", { name: "reload" }),
+    page.getByRole("link", { name: "view status page" }),
+    page.getByRole("link", { name: "updates on x" }),
+  ]) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
 });

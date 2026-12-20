@@ -280,7 +280,6 @@ export function BingeEditor({
                 confirmDelete ? (
                   <Button
                     type="button"
-                    variant="outline"
                     size="sm"
                     disabled={busy}
                     onClick={() => remove.mutate(base.id, { onSuccess: () => onDeleted(base.id) })}
@@ -321,7 +320,6 @@ export function BingeEditor({
               </p>
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
                 disabled={busy}
                 onClick={() => replaceWithLatest(base.id)}

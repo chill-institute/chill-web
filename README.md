@@ -27,7 +27,5 @@ pnpm exec vp run dev
 
 ## Public pages
 
-Edit Help and Privacy in `docs/`. For About, edit the organization's
-[VISION.md](https://github.com/chill-institute/.github/blob/main/VISION.md),
-then update `visionRevision` in [vite.config.ts](./vite.config.ts). Builds and
-local development need access to raw.githubusercontent.com to load that revision.
+Edit [About](./docs/about.md), [Privacy](./docs/privacy.md) and [Help](./docs/help.md) here.
+The organization maintains its [project vision](https://github.com/chill-institute/.github/blob/main/VISION.md) separately.

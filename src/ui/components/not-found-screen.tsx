@@ -2,7 +2,7 @@ import { ArrowLeft, Compass } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { StatusPanel } from "./status-panel";
-import { Button, buttonVariants } from "./ui/button";
+import { Button, ButtonLink } from "./ui/button";
 
 type NotFoundScreenProps = {
   homeHref?: string;
@@ -19,13 +19,11 @@ function NotFoundScreen({ homeHref = "/", homeLabel = "go home", children }: Not
     >
       {children}
       <div className="flex flex-wrap justify-center gap-2">
-        <Button variant="outline" onClick={() => window.history.back()}>
+        <Button onClick={() => window.history.back()}>
           <ArrowLeft data-icon="inline-start" />
           go back
         </Button>
-        <a className={buttonVariants({ variant: "default" })} href={homeHref}>
-          {homeLabel}
-        </a>
+        <ButtonLink href={homeHref}>{homeLabel}</ButtonLink>
       </div>
     </StatusPanel>
   );

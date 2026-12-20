@@ -51,7 +51,7 @@ export function SignInPage() {
       return {
         showHelp: true,
         message:
-          "the institute is an exclusive extension for put.io users — it needs an active put.io membership to work.",
+          "The Institute needs an active put.io membership. Did you sign in with the right account?",
         type: ACCESS_DENIED_ERROR,
       };
     }
@@ -89,7 +89,7 @@ export function SignInPage() {
       return {
         showHelp: true,
         message:
-          "put.io did not confirm an active account for this sign-in. the institute needs an active put.io membership to work.",
+          "put.io did not confirm an active account for this sign-in. The Institute needs an active put.io membership to work.",
         type: PUTIO_VERIFICATION_FAILED_ERROR,
       };
     }
@@ -125,7 +125,11 @@ export function SignInPage() {
 
   return (
     <AuthPage title="Welcome to The Institute">
-      {error ? <p className="text-fg-2 m-0 text-sm leading-relaxed">{error.message}</p> : null}
+      {error ? (
+        <p className="text-fg-2 m-0 text-center text-sm leading-relaxed text-balance">
+          {error.message}
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-center gap-2">
         {error?.showHelp ? (
@@ -144,7 +148,7 @@ export function SignInPage() {
         ) : null}
         <Button
           variant="primary"
-          size="hero"
+          size={error?.showHelp ? "default" : "hero"}
           disabled={loading === "sign-in"}
           onClick={startSignIn}
         >

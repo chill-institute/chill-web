@@ -29,9 +29,15 @@ test.describe("sign-in page", () => {
     await page.goto("/sign-in?error=AccessDenied");
 
     await expect(page.getByText("needs an active put.io membership")).toBeVisible();
-    await expect(page.getByRole("button", { name: "learn more" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "try again" })).toBeVisible();
-    await page.getByRole("button", { name: "learn more" }).click();
+    const help = page.getByRole("button", { name: "learn more" });
+    const retry = page.getByRole("button", { name: "try again" });
+    await expect(help).toBeVisible();
+    await expect(retry).toBeVisible();
+    await expect(help).toHaveCSS(
+      "height",
+      await retry.evaluate((button) => getComputedStyle(button).height),
+    );
+    await help.click();
     await expect(page).toHaveURL("/help#sign-in");
     await expect(page.locator("#sign-in")).toBeInViewport();
   });

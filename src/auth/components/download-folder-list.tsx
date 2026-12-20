@@ -29,7 +29,7 @@ function DownloadFolderList({
       {state === "error" && (
         <FolderMessage
           action={
-            <Button onClick={onRetry} size="sm" variant="outline">
+            <Button onClick={onRetry} size="sm">
               <RotateCcw data-icon="inline-start" />
               retry
             </Button>
@@ -43,7 +43,7 @@ function DownloadFolderList({
 
       {state === "success" && folders.length === 0 && (
         <FolderMessage
-          description="that's fine — you can still download into it. confirm below."
+          description="you can still download to this folder. confirm below."
           icon={<FolderOpen strokeWidth={1.5} />}
           title="nothing inside this folder"
         />

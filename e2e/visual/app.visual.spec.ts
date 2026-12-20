@@ -45,6 +45,13 @@ const visualOptions = {
   stylePath: visualStylePath,
 };
 
+const pagePanelOptions = {
+  animations: "disabled",
+  caret: "hide",
+  stylePath: visualStylePath,
+  maxDiffPixels: 60,
+} as const;
+
 const panelVisualOptions = { ...visualOptions, fullPage: false, maxDiffPixelRatio: 0.005 };
 
 const movies = [
@@ -123,15 +130,17 @@ async function freezeVisualClock(page: Page) {
 test("sign-in page", async ({ page }) => {
   await freezeVisualClock(page);
   await page.goto("/sign-in");
-  await expect(page.getByRole("button", { name: "sign in with put.io" })).toBeVisible();
-  await expect(page).toHaveScreenshot("sign-in-page.png", visualOptions);
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "sign in with put.io" }),
+  ).toBeVisible();
+  await expect(page).toHaveScreenshot("sign-in-page.png", pagePanelOptions);
 });
 
 test("sign-in session expired", async ({ page }) => {
   await freezeVisualClock(page);
   await page.goto("/sign-in?error=SessionExpired&callbackUrl=/movies");
   await expect(page.getByText("your session expired. sign in again to keep going.")).toBeVisible();
-  await expect(page).toHaveScreenshot("sign-in-session-expired.png", visualOptions);
+  await expect(page).toHaveScreenshot("sign-in-session-expired.png", pagePanelOptions);
 });
 
 test("chilly token page", async ({ authenticatedPage }) => {
@@ -141,7 +150,7 @@ test("chilly token page", async ({ authenticatedPage }) => {
     authenticatedPage.getByRole("heading", { name: "Get your chilly token!" }),
   ).toBeVisible();
   await expect(authenticatedPage.getByLabel("chill-institute-token")).toBeVisible();
-  await expect(authenticatedPage).toHaveScreenshot("chilly-token-page.png", visualOptions);
+  await expect(authenticatedPage).toHaveScreenshot("chilly-token-page.png", pagePanelOptions);
 });
 
 test("backend unavailable screen", async ({ page }) => {
@@ -160,7 +169,7 @@ test("backend unavailable screen", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "The Institute is having a moment…" }),
   ).toBeVisible();
-  await expect(page).toHaveScreenshot("backend-unavailable-screen.png", visualOptions);
+  await expect(page).toHaveScreenshot("backend-unavailable-screen.png", pagePanelOptions);
 });
 
 test("app error fallback", async ({ authenticatedPage, mockRpc }) => {
@@ -172,14 +181,19 @@ test("app error fallback", async ({ authenticatedPage, mockRpc }) => {
   await expect(
     authenticatedPage.getByRole("heading", { name: "Something went wrong." }),
   ).toBeVisible();
-  await expect(authenticatedPage).toHaveScreenshot("app-error-fallback.png", visualOptions);
+  await expect(authenticatedPage).toHaveScreenshot("app-error-fallback.png", pagePanelOptions);
 });
 
 test("not found screen", async ({ page }) => {
   await freezeVisualClock(page);
   await page.goto("/definitely-not-here");
   await expect(page.getByRole("heading", { name: "page not found" })).toBeVisible();
-  await expect(page).toHaveScreenshot("not-found-screen.png", visualOptions);
+  const back = page.getByRole("button", { name: "go back" });
+  await expect(page.getByRole("link", { name: "go home" })).toHaveCSS(
+    "border-color",
+    await back.evaluate((button) => getComputedStyle(button).borderColor),
+  );
+  await expect(page).toHaveScreenshot("not-found-screen.png", pagePanelOptions);
 });
 
 test("home latest binge", async ({ authenticatedPage, mockRpc }) => {

@@ -12,7 +12,7 @@ import { holdBackgroundUpdates } from "@/lib/pwa-update";
 import { AuthPage } from "@/ui/components/auth-page";
 import { ResponsiveModal } from "@/ui/components/responsive-modal";
 import { Alert, AlertDescription, AlertTitle } from "@/ui/components/ui/alert";
-import { Button } from "@/ui/components/ui/button";
+import { Button, ButtonLink } from "@/ui/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Skeleton } from "@/ui/components/ui/skeleton";
@@ -89,15 +89,14 @@ function StremioSetup({ token }: { token: string }) {
       description="Browse, pick releases, download to put.io and play, all inside Stremio."
     >
       <section data-page="stremio" className="flex flex-col gap-4">
-        <p role="note" className="text-fg-3 m-0 text-sm leading-tight">
-          Tested in Stremio Web and Stremio for Linux. Other Stremio apps are unverified.
-        </p>
-        <div className="border-border-faint flex flex-col gap-3 border-t pt-4">
-          <h2 className="font-serif text-xl">1. Get your add-on link</h2>
-          <p className="text-fg-3 m-0 text-sm leading-tight">
-            New links send downloads to this put.io folder. Installed links keep the folder they
-            were made with.
-          </p>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 className="font-serif text-xl">1. Get your add-on link</h2>
+            <p className="text-fg-3 m-0 text-sm leading-tight">
+              New links send downloads to this put.io folder. Installed links keep the folder they
+              were made with.
+            </p>
+          </div>
           {downloadFolder.isError && !chosenFolder ? (
             <UserErrorAlert error={downloadFolder.error} />
           ) : null}
@@ -160,14 +159,9 @@ function StremioSetup({ token }: { token: string }) {
           >
             <h2 className="font-serif text-xl">2. Install chill</h2>
             <div className="flex flex-wrap gap-3">
-              <Button
-                render={<a href={stremioInstallURL(manifestUrl)} />}
-                nativeButton={false}
-                role="link"
-                variant="primary"
-              >
+              <ButtonLink href={stremioInstallURL(manifestUrl)} variant="primary">
                 install chill
-              </Button>
+              </ButtonLink>
               <Button onClick={() => void copy(manifestUrl)}>copy link</Button>
               <Button
                 variant="ghost"
@@ -203,10 +197,12 @@ function StremioSetup({ token }: { token: string }) {
           </article>
         ) : null}
         <div className="border-border-faint flex flex-col items-start gap-3 border-t pt-4">
-          <h2 className="font-serif text-xl">Disconnect</h2>
-          <p className="text-fg-3 m-0 text-sm leading-tight">
-            {disconnectEffect} Signing out doesn’t stop add-on links.
-          </p>
+          <div className="flex flex-col gap-1">
+            <h2 className="font-serif text-xl">Disconnect</h2>
+            <p className="text-fg-3 m-0 text-sm leading-tight">
+              {disconnectEffect} Signing out doesn’t stop add-on links.
+            </p>
+          </div>
           <Button
             disabled={busy}
             onClick={() => {

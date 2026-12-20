@@ -43,7 +43,7 @@ function Choices<T extends number>({
           <Button
             key={value}
             aria-pressed={selected.includes(value)}
-            variant={selected.includes(value) ? "primary" : "outline"}
+            variant={selected.includes(value) ? "primary" : "default"}
             disabled={disabled}
             onClick={() =>
               change(

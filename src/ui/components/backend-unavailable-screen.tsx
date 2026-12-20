@@ -2,7 +2,7 @@ import { ExternalLink, RefreshCw, ServerCrash } from "lucide-react";
 
 import { publicLinks } from "../lib/public-links";
 import { StatusPanel } from "./status-panel";
-import { Button, buttonVariants } from "./ui/button";
+import { Button, ButtonLink } from "./ui/button";
 
 type BackendUnavailableScreenProps = {
   onRetry?: () => Promise<unknown> | void;
@@ -20,8 +20,9 @@ function BackendUnavailableScreen({
       title="The Institute is having a moment…"
       description="We could not reach the API. This is usually a brief deploy blip, not a sign-out. Try again in a moment."
     >
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex flex-col justify-center gap-5 sm:flex-row sm:flex-wrap sm:gap-x-2">
         <Button
+          variant="primary"
           onClick={() => {
             void onRetry?.();
             if (reloadAfterRetry) window.location.reload();
@@ -30,24 +31,14 @@ function BackendUnavailableScreen({
           <RefreshCw data-icon="inline-start" />
           {reloadAfterRetry ? "reload" : "try again"}
         </Button>
-        <a
-          className={buttonVariants({ variant: "outline" })}
-          href="https://status.chill.institute/"
-          target="_blank"
-          rel="noreferrer"
-        >
+        <ButtonLink href="https://status.chill.institute/" target="_blank" rel="noreferrer">
           <ExternalLink data-icon="inline-start" />
           view status page
-        </a>
-        <a
-          className={buttonVariants({ variant: "outline" })}
-          href={publicLinks.x}
-          target="_blank"
-          rel="noreferrer"
-        >
+        </ButtonLink>
+        <ButtonLink href={publicLinks.x} target="_blank" rel="noreferrer">
           <ExternalLink data-icon="inline-start" />
           updates on x
-        </a>
+        </ButtonLink>
       </div>
     </StatusPanel>
   );
