@@ -108,6 +108,7 @@ function createSentrySourceMapPlugin() {
 const sentrySourceMapPlugin = createSentrySourceMapPlugin();
 const uploadSentrySourceMaps = Boolean(sentrySourceMapPlugin);
 const pwaPrecachePatterns = ["index.html", "assets/**/*"];
+const visionRevision = "ceae9497f73c752b08ecc6b12eb69f864236bf49";
 
 export default defineConfig({
   build: {
@@ -211,6 +212,23 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   plugins: [
+    {
+      name: "institute-vision",
+      resolveId(id) {
+        if (id === "virtual:institute-vision") return `\0${id}`;
+      },
+      async load(id) {
+        if (id !== "\0virtual:institute-vision") return;
+        const url = `https://raw.githubusercontent.com/chill-institute/.github/${visionRevision}/VISION.md`;
+        const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error(`Could not load ${url}: HTTP ${response.status}`);
+        const source = await response.text();
+        if (!source.startsWith("# chill.institute\n")) {
+          throw new Error(`Unexpected vision document at ${url}`);
+        }
+        return `export default ${JSON.stringify(source)}`;
+      },
+    },
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,
