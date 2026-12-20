@@ -393,4 +393,48 @@ describe("createApi settings saves", () => {
     expect(saved.search?.smartSearch).toBe(false);
     expect(methods).toEqual(["SaveUserSettings"]);
   });
+
+  it("takes search redesign from the save response when it sets the value", async () => {
+    stubSettingsServer({
+      saveResponse: { search: { filterNastyResults: true, searchRedesign: true } },
+      stored: { search: { filterNastyResults: true } },
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+
+    const saved = await api.saveUserSettings(
+      create(UserSettingsSchema, {
+        search: create(SearchSettingsSchema, { filterNastyResults: true, searchRedesign: true }),
+      }),
+      undefined,
+      false,
+    );
+
+    expect(saved.search?.searchRedesign).toBe(true);
+  });
+
+  it("takes an explicit search redesign opt-out from the save response", async () => {
+    stubSettingsServer({
+      saveResponse: { search: { filterNastyResults: true, searchRedesign: false } },
+      stored: { search: { filterNastyResults: true, searchRedesign: true } },
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+
+    const saved = await api.saveUserSettings(savedWithoutSmartSearch, undefined, true);
+
+    expect(saved.search?.searchRedesign).toBe(false);
+  });
+
+  it("keeps the confirmed search redesign value when the save response leaves it out", async () => {
+    stubSettingsServer({
+      saveResponse: { search: { filterNastyResults: true } },
+      stored: { search: { filterNastyResults: true } },
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+
+    const savedTrue = await api.saveUserSettings(savedWithoutSmartSearch, undefined, true);
+    const savedFalse = await api.saveUserSettings(savedWithoutSmartSearch, undefined, false);
+
+    expect(savedTrue.search?.searchRedesign).toBe(true);
+    expect(savedFalse.search?.searchRedesign).toBe(false);
+  });
 });

@@ -42,6 +42,7 @@ describe("withSearchSettingsDefaults", () => {
     expect(out.search?.searchResultTitleBehavior).toBe(SearchResultTitleBehavior.TEXT);
     expect(out.search?.sortBy).toBe(SortBy.SEEDERS);
     expect(out.search?.sortDirection).toBe(SortDirection.DESC);
+    expect(out.search?.searchRedesign).toBe(false);
   });
 
   it("preserves explicit search enum values", () => {
@@ -282,6 +283,62 @@ describe("withSaveUserSettingsResponseDefaults", () => {
     expect(saved.search?.disabledIndexerIds).toEqual(["yts"]);
     expect(saved.search?.otherFilters).toEqual([OtherFilter.HDR]);
     expect(saved.search?.resolutionFilters).toEqual([ResolutionFilter.RESOLUTION_FILTER_2160P]);
+  });
+
+  it("round-trips an explicit search redesign opt-in through save and reload", () => {
+    const fallback = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign: false }),
+    });
+    const response = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign: true }),
+    });
+
+    const saved = withSaveUserSettingsResponseDefaults({ fallback, response });
+
+    expect(saved.search?.searchRedesign).toBe(true);
+    expect(withUserSettingsDefaults(saved).search?.searchRedesign).toBe(true);
+  });
+
+  it("round-trips an explicit search redesign opt-out through save and reload", () => {
+    const fallback = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign: true }),
+    });
+    const response = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign: false }),
+    });
+
+    const saved = withSaveUserSettingsResponseDefaults({ fallback, response });
+
+    expect(saved.search?.searchRedesign).toBe(false);
+    expect(withUserSettingsDefaults(saved).search?.searchRedesign).toBe(false);
+  });
+
+  it("preserves stored search redesign true when the save response omits it", () => {
+    const fallback = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign: true }),
+    });
+    const response = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { sortBy: SortBy.TITLE }),
+    });
+
+    const saved = withSaveUserSettingsResponseDefaults({ fallback, response });
+
+    expect(saved.search?.searchRedesign).toBe(true);
+    expect(withUserSettingsDefaults(saved).search?.searchRedesign).toBe(true);
+  });
+
+  it("preserves stored search redesign false when the save response omits it", () => {
+    const fallback = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign: false }),
+    });
+    const response = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { sortBy: SortBy.TITLE }),
+    });
+
+    const saved = withSaveUserSettingsResponseDefaults({ fallback, response });
+
+    expect(saved.search?.searchRedesign).toBe(false);
+    expect(withUserSettingsDefaults(saved).search?.searchRedesign).toBe(false);
   });
 
   it("preserves missing fields inside a returned catalog domain", () => {

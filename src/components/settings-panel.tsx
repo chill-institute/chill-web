@@ -7,7 +7,11 @@ import { UserSettingsSchema } from "@chill-institute/contracts/chill/v4/api_pb";
 import { useAuth } from "@/auth/auth";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { useSettingsQuery, useSaveSettings } from "@/queries/settings";
-import { writeSmartSearch } from "@/queries/settings-mutation";
+import {
+  writeSearchPreferences,
+  writeSearchRedesign,
+  writeSmartSearch,
+} from "@/queries/settings-mutation";
 import { useIndexersQuery } from "@/queries/indexers";
 import { useTheme } from "@/ui/hooks/use-theme";
 import { applyChillSettingsPatch, resetChillSettings, toChillSettings } from "@/lib/types";
@@ -68,7 +72,15 @@ export function SettingsPanel({
   const persistPatch = (patch: Partial<ChillSettings>) => {
     if (disabled) return;
     const update = (settings: UserSettings) => applyChillSettingsPatch(settings, patch);
-    saveMutation.mutate(patch.smartSearch === undefined ? update : writeSmartSearch(update));
+    if (patch.smartSearch !== undefined && patch.searchRedesign !== undefined) {
+      saveMutation.mutate(writeSearchPreferences(update));
+    } else if (patch.smartSearch !== undefined) {
+      saveMutation.mutate(writeSmartSearch(update));
+    } else if (patch.searchRedesign !== undefined) {
+      saveMutation.mutate(writeSearchRedesign(update));
+    } else {
+      saveMutation.mutate(update);
+    }
   };
 
   const beforeReset =
