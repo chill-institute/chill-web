@@ -1,6 +1,23 @@
 import { toast } from "sonner";
 import { appScenarioMethods } from "../e2e/support/app-scenarios";
-import { binge, bingeResponse, bingesResponse } from "../e2e/support/seeds";
+import {
+  binge,
+  bingeItem,
+  bingeResponse,
+  bingesResponse,
+  searchBingeTitlesResponse,
+} from "../e2e/support/seeds";
+
+const matches = [
+  ...binge().items,
+  bingeItem({ imdbId: "tt9000002", title: "Synthetic Feature Beta", year: 2014 }),
+].map(({ imdbId, mediaType, title, year, posterUrl }) => ({
+  imdbId,
+  mediaType,
+  title,
+  year,
+  posterUrl,
+}));
 
 const responses = {
   ...appScenarioMethods(),
@@ -8,14 +25,14 @@ const responses = {
   GetBinge: bingeResponse(binge()),
   AddTransfer: { status: "OK" },
 };
-type Method = keyof typeof responses;
+type Method = keyof typeof responses | "SearchBingeTitles";
 export type Scenario = {
   signedOut?: boolean;
   grouped?: boolean;
   offline?: boolean;
   loading?: Method;
   failure?: Method;
-  responses?: Partial<Record<Method, unknown>>;
+  responses?: Partial<Record<keyof typeof responses, unknown>>;
 };
 
 export function startScenario(scenario: Scenario) {
@@ -61,6 +78,15 @@ export function startScenario(scenario: Scenario) {
         },
         { status: 503 },
       );
+    if (method === "SearchBingeTitles") {
+      const { query } = await new Request(input, init).json();
+      const term = typeof query === "string" ? query.trim().toLowerCase() : "";
+      return Response.json(
+        searchBingeTitlesResponse(
+          matches.filter((match) => match.title.toLowerCase().includes(term)),
+        ),
+      );
+    }
     if (method === "SaveUserSettings") {
       const body = await new Request(input, init).json();
       methods.set("GetUserSettings", body.settings);
