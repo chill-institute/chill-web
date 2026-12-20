@@ -1,23 +1,24 @@
 {
-  "version": 1,
   "skills": {
+    "react-doctor": {
+      "commit": "6477745de287cea9bae6aecf6d8847d280ba5ee3",
+      "computedHash": "254cf9b310d844eef810660d6cf51b435c298473a594e8f99a761772a3c39b2a",
+      "skillPath": "skills/react-doctor/SKILL.md",
+      "source": "millionco/react-doctor",
+      "sourceType": "github"
+    },
     "shadcn": {
-      "source": "shadcn-ui/ui",
-      "sourceType": "github",
+      "computedHash": "c60d0a14a6c6f798b07e51093d9627917ca3425b92f5d419eaa57b9b15be89de",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "f615de216e085a84e31593ad0fa9062232adc40cd87b7c7ab2b8e49abf6500be"
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
     },
     "tanstack-query": {
-      "source": "tanstack-skills/tanstack-skills",
-      "sourceType": "github",
+      "computedHash": "b27696896a18acff7cb9099d753effb74bdf4b4339881f941fea4cca56abb1fa",
       "skillPath": "plugins/tanstack-query/skills/tanstack-query/SKILL.md",
-      "computedHash": "b8a0477cd4d7bf8fa54d27f8e64d82388402f0d502591db50a357df5b9995c75"
-    },
-    "tanstack-router": {
       "source": "tanstack-skills/tanstack-skills",
-      "sourceType": "github",
-      "skillPath": "plugins/tanstack-router/skills/tanstack-router/SKILL.md",
-      "computedHash": "24beccc4016f91bab65547209cfd849ea5e66f3d5d92820683a9dd84669ced56"
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

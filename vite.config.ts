@@ -128,7 +128,7 @@ export default defineConfig({
     },
   },
   fmt: {
-    ignorePatterns: ["src/routeTree.gen.ts", "dist/**", ".agents/skills/**"],
+    ignorePatterns: ["src/routeTree.gen.ts", "dist/**", ".agents/skills/**", ".intent/hooks/**"],
   },
   lint: {
     plugins: ["eslint", "unicorn", "typescript", "oxc", "react"],

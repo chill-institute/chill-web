@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreDependencies": ["@tanstack/intent"],
   "entry": [
+    ".intent/hooks/*.mjs",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/workers/static-assets.ts",

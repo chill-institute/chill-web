@@ -3,6 +3,26 @@
 `chill-web` is the React SPA for `chill.institute`, deployed to Cloudflare
 Workers with wrangler. Product behavior stays in the hosted API.
 
+<!-- intent-skills:start -->
+
+## Skill Loading
+
+Use the repository’s installed Intent. If it is unavailable, report the missing dependency instead of downloading a replacement.
+Before editing files for a substantial task:
+
+- Run `pnpm exec intent list` from the workspace root to see available local skills.
+- If a listed skill matches the task, run `pnpm exec intent load <package>#<skill>` before changing files.
+- Use the loaded `SKILL.md` guidance while making the change.
+- Monorepos: when working across packages, run the skill check from the workspace root and prefer the local skill for the package being changed.
+- Multiple matches: prefer the most specific local skill for the package or concern you are changing; load additional skills only when the task spans multiple packages or concerns.
+
+<!-- intent-skills:end -->
+
+- React diagnostics and post-change checks: `react-doctor`.
+- Component composition and registries: `shadcn`.
+- Query caching, mutations and invalidation: `tanstack-query`.
+- UI review: [Storybook](./README.md#storybook).
+
 ## Work
 
 ```bash
