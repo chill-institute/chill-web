@@ -359,6 +359,7 @@ describe("search stream state machine", () => {
 
     const view = selectSearchStreamView(state);
     expect(view.phase).toBe("failed");
+    expect(view.fallbackToClassic).toBe(false);
     expect(view.error).toEqual({
       code: "internal",
       message: "Search failed halfway.",
@@ -369,6 +370,41 @@ describe("search stream state machine", () => {
     expect(state.totalResults).toBe(2n);
     expect(trackerById(state, "slow")).toMatchObject({ status: "canceled", pending: false });
     expect(apply(state, [done(5, 2n)])).toBe(state);
+  });
+
+  it("marks failures before tracker events as eligible for classic fallback", () => {
+    const transportFailure = {
+      type: "fail" as const,
+      streamId,
+      failure: { code: "transport", message: "Not implemented.", retryable: false },
+    };
+    const beforeStart = reduceSearchStream(start(), transportFailure);
+    expect(selectSearchStreamView(beforeStart).fallbackToClassic).toBe(true);
+
+    const afterStarted = reduceSearchStream(
+      apply(start(), [started(1, ["yts", "rarbg"])]),
+      transportFailure,
+    );
+    expect(afterStarted.phase).toBe("failed");
+    expect(selectSearchStreamView(afterStarted).fallbackToClassic).toBe(true);
+  });
+
+  it("does not fall back after tracker events arrive without results", () => {
+    const state = reduceSearchStream(
+      apply(start(), [
+        started(1, ["yts", "rarbg"]),
+        tracker(2, "yts", SearchTrackerEventStatus.EMPTY),
+      ]),
+      {
+        type: "fail",
+        streamId,
+        failure: { code: "transport", message: "Connection lost.", retryable: true },
+      },
+    );
+
+    expect(state.phase).toBe("failed");
+    expect(state.results).toEqual([]);
+    expect(selectSearchStreamView(state).fallbackToClassic).toBe(false);
   });
 
   it("keeps accumulated partial results behind the preview when a terminal error follows preview_ready", () => {

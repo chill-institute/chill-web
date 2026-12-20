@@ -34,6 +34,7 @@ export type SearchStreamState = {
   selectedTrackerIds: string[];
   trackers: TrackerOutcome[];
   results: SearchResult[];
+  receivedTrackerEvent: boolean;
   frozenCount: number | null;
   completion: SearchCompletion | null;
   totalResults: bigint | null;
@@ -62,6 +63,7 @@ export type SearchStreamView = {
   error: SearchStreamFailureInfo | null;
   firstError: null;
   canReveal: boolean;
+  fallbackToClassic: boolean;
 };
 
 export function initialSearchStreamState(): SearchStreamState {
@@ -73,6 +75,7 @@ export function initialSearchStreamState(): SearchStreamState {
     selectedTrackerIds: [],
     trackers: [],
     results: [],
+    receivedTrackerEvent: false,
     frozenCount: null,
     completion: null,
     totalResults: null,
@@ -293,6 +296,7 @@ function applyTrackerEventToState(
     ...state,
     results,
     trackers,
+    receivedTrackerEvent: true,
   };
 }
 
@@ -403,6 +407,12 @@ export function hiddenSearchStreamResultCount(state: SearchStreamState) {
   return Math.max(0, state.results.length - state.frozenCount);
 }
 
+function searchStreamCanFallBackToClassic(
+  state: Pick<SearchStreamState, "phase" | "receivedTrackerEvent" | "results">,
+) {
+  return state.phase === "failed" && !state.receivedTrackerEvent && state.results.length === 0;
+}
+
 export function selectSearchStreamView(
   state: SearchStreamState,
   fallbackTotalCount = 0,
@@ -431,5 +441,6 @@ export function selectSearchStreamView(
     error: state.error,
     firstError: null,
     canReveal: hiddenCount > 0,
+    fallbackToClassic: searchStreamCanFallBackToClassic(state),
   };
 }
