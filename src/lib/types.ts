@@ -94,6 +94,7 @@ const defaultUserSettings: ChillSettingsDefaults = {
   rememberQuickFilters: false,
   resolutionFilters: [],
   smartSearch: false,
+  searchRedesign: false,
   searchResultDisplayBehavior: SEARCH_SETTINGS_FALLBACKS.searchResultDisplayBehavior,
   searchResultTitleBehavior: SEARCH_SETTINGS_FALLBACKS.searchResultTitleBehavior,
   sortBy: SEARCH_SETTINGS_FALLBACKS.sortBy,
@@ -128,6 +129,7 @@ export function applyChillSettingsPatch(
       rememberQuickFilters: normalized.search?.rememberQuickFilters ?? false,
       resolutionFilters: normalized.search?.resolutionFilters ?? [],
       smartSearch: normalized.search?.smartSearch ?? false,
+      searchRedesign: normalized.search?.searchRedesign ?? false,
       searchResultDisplayBehavior:
         normalized.search?.searchResultDisplayBehavior ??
         SEARCH_SETTINGS_FALLBACKS.searchResultDisplayBehavior,

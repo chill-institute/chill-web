@@ -141,6 +141,18 @@ describe("settings cache", () => {
     expect(cached?.search?.resolutionFilters).toEqual([]);
   });
 
+  it.each([true, false])("round-trips search redesign %s", (searchRedesign) => {
+    const settings = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign }),
+      download: create(DownloadSettingsSchema),
+    });
+
+    writeCachedSettings(settings);
+    const cached = readCachedSearchSettings();
+
+    expect(cached?.search?.searchRedesign).toBe(searchRedesign);
+  });
+
   it("rejects protobuf-decodable settings with missing required cache fields", () => {
     storage.set("chill.user-settings.v1", JSON.stringify({ search: {}, download: {} }));
 

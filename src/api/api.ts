@@ -42,10 +42,15 @@ import {
   withUserSettingsDefaults,
 } from "./settings-defaults";
 
-function withSmartSearch(settings: UserSettings, smartSearch: boolean | undefined) {
+function withConfirmedSearchPreferences(
+  settings: UserSettings,
+  smartSearch: boolean | undefined,
+  searchRedesign: boolean | undefined,
+) {
   const next = clone(UserSettingsSchema, settings);
   next.search ??= create(SearchSettingsSchema);
   next.search.smartSearch = smartSearch;
+  next.search.searchRedesign = searchRedesign;
   return next;
 }
 
@@ -223,6 +228,7 @@ export function createApi({
     saveUserSettings: async (
       settings: UserSettings,
       confirmedSmartSearch?: boolean,
+      confirmedSearchRedesign?: boolean,
     ): Promise<UserSettings> => {
       const response = await call(
         "Save settings request",
@@ -231,7 +237,11 @@ export function createApi({
         undefined,
         SETTINGS_TIMEOUT_MS,
       );
-      const fallback = withSmartSearch(settings, confirmedSmartSearch);
+      const fallback = withConfirmedSearchPreferences(
+        settings,
+        confirmedSmartSearch,
+        confirmedSearchRedesign,
+      );
       const withDefaults = withSaveUserSettingsResponseDefaults({ fallback, response });
       return normalizeSettings ? normalizeSettings(withDefaults) : withDefaults;
     },

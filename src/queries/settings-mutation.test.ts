@@ -1,4 +1,4 @@
-import { create, isFieldSet } from "@bufbuild/protobuf";
+import { clone, create, isFieldSet } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -18,11 +18,13 @@ import {
   settingsSaveIsCurrent,
   stagedSettingsForSave,
   USER_SETTINGS_MUTATION_KEY,
+  writeSearchRedesign,
   writeSmartSearch,
   type SettingsSave,
 } from "./settings-mutation";
 import { USER_SETTINGS_QUERY_KEY } from "@/queries/keys";
 import { searchGeneration } from "./search-generation";
+import { withSaveUserSettingsResponseDefaults } from "@/api/settings-defaults";
 import { applyChillSettingsPatch, type UserSettings } from "@/lib/types";
 
 function settings(folderId: bigint): UserSettings {
@@ -416,5 +418,118 @@ describe("confirmed smart search", () => {
     await queued;
 
     expect(confirmedPerSave).toEqual([false, false]);
+  });
+});
+
+function searchRedesignSettings(searchRedesign: boolean | undefined): UserSettings {
+  return create(UserSettingsSchema, {
+    search: create(SearchSettingsSchema, { searchRedesign }),
+    catalog: create(CatalogSettingsSchema),
+    download: create(DownloadSettingsSchema),
+  });
+}
+
+async function saveSearchRedesign({
+  cached,
+  save,
+  serverResponds,
+}: {
+  cached: UserSettings;
+  save: SettingsSave;
+  serverResponds: (sent: UserSettings) => UserSettings;
+}) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false } },
+  });
+  client.setQueryData(USER_SETTINGS_QUERY_KEY, cached);
+  const sent: UserSettings[] = [];
+  const api = {
+    getUserSettings: vi.fn(async () => cached),
+    saveUserSettings: vi.fn(
+      async (next: UserSettings, _confirmedSmartSearch?: boolean, confirmedRedesign?: boolean) => {
+        sent.push(next);
+        const fallback = clone(UserSettingsSchema, next);
+        fallback.search ??= create(SearchSettingsSchema);
+        fallback.search.searchRedesign = confirmedRedesign;
+        return withSaveUserSettingsResponseDefaults({
+          fallback,
+          response: serverResponds(next),
+        });
+      },
+    ),
+  };
+  await executeUserSettingsMutation({
+    api,
+    queryClient: client,
+    update: save,
+    writeCachedSettings: vi.fn(),
+  });
+  const [request] = sent;
+  return {
+    requestSetsSearchRedesign:
+      request?.search !== undefined &&
+      isFieldSet(request.search, SearchSettingsSchema.field.searchRedesign),
+    requestSearchRedesign: request?.search?.searchRedesign,
+    saved: client.getQueryData<UserSettings>(USER_SETTINGS_QUERY_KEY),
+  };
+}
+
+describe("search redesign saves", () => {
+  it("sends an explicit true search redesign write and caches the saved value", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(false),
+      save: (current) => applyChillSettingsPatch(current, { searchRedesign: true }),
+      serverResponds: (sent) => sent,
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(true);
+    expect(result.requestSearchRedesign).toBe(true);
+    expect(result.saved?.search?.searchRedesign).toBe(true);
+  });
+
+  it("sends an explicit false search redesign write and caches the saved value", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(true),
+      save: writeSearchRedesign((current) =>
+        applyChillSettingsPatch(current, { searchRedesign: false }),
+      ),
+      serverResponds: (sent) => sent,
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(true);
+    expect(result.requestSearchRedesign).toBe(false);
+    expect(result.saved?.search?.searchRedesign).toBe(false);
+  });
+
+  it("leaves search redesign out of unrelated saves and preserves stored true", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(true),
+      save: (current) => applyChillSettingsPatch(current, { filterNastyResults: false }),
+      serverResponds: () =>
+        create(UserSettingsSchema, {
+          search: create(SearchSettingsSchema, { filterNastyResults: false }),
+          catalog: create(CatalogSettingsSchema),
+          download: create(DownloadSettingsSchema),
+        }),
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(false);
+    expect(result.saved?.search?.searchRedesign).toBe(true);
+  });
+
+  it("leaves search redesign out of unrelated saves and preserves stored false", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(false),
+      save: (current) => applyChillSettingsPatch(current, { filterNastyResults: false }),
+      serverResponds: () =>
+        create(UserSettingsSchema, {
+          search: create(SearchSettingsSchema, { filterNastyResults: false }),
+          catalog: create(CatalogSettingsSchema),
+          download: create(DownloadSettingsSchema),
+        }),
+    });
+
+    expect(result.requestSetsSearchRedesign).toBe(false);
+    expect(result.saved?.search?.searchRedesign).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import {
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
 export const SEARCH_SETTINGS_FALLBACKS = {
+  searchRedesign: false,
   searchResultDisplayBehavior: SearchResultDisplayBehavior.FASTEST,
   searchResultTitleBehavior: SearchResultTitleBehavior.TEXT,
   sortBy: SortBy.SEEDERS,
@@ -43,6 +44,7 @@ export function withSearchSettingsDefaults(settings: UserSettings): UserSettings
       rememberQuickFilters: search?.rememberQuickFilters ?? false,
       resolutionFilters: search?.resolutionFilters ?? [],
       smartSearch: search?.smartSearch ?? false,
+      searchRedesign: search?.searchRedesign ?? SEARCH_SETTINGS_FALLBACKS.searchRedesign,
       searchResultDisplayBehavior:
         search?.searchResultDisplayBehavior === SearchResultDisplayBehavior.UNSPECIFIED ||
         search?.searchResultDisplayBehavior === undefined
@@ -100,31 +102,37 @@ function mergeSaveSearchResponse(
   return create(SearchSettingsSchema, {
     codecFilters: response.codecFilters,
     disabledIndexerIds: response.disabledIndexerIds,
-    filterNastyResults: mergeImplicitBool(
+    filterNastyResults: mergeOptionalBool(
       fallback?.filterNastyResults,
       response,
       SearchSettingsSchema.field.filterNastyResults,
       response.filterNastyResults,
     ),
-    filterResultsWithNoSeeders: mergeImplicitBool(
+    filterResultsWithNoSeeders: mergeOptionalBool(
       fallback?.filterResultsWithNoSeeders,
       response,
       SearchSettingsSchema.field.filterResultsWithNoSeeders,
       response.filterResultsWithNoSeeders,
     ),
     otherFilters: response.otherFilters,
-    rememberQuickFilters: mergeImplicitBool(
+    rememberQuickFilters: mergeOptionalBool(
       fallback?.rememberQuickFilters,
       response,
       SearchSettingsSchema.field.rememberQuickFilters,
       response.rememberQuickFilters,
     ),
     resolutionFilters: response.resolutionFilters,
-    smartSearch: mergeImplicitBool(
+    smartSearch: mergeOptionalBool(
       fallback?.smartSearch,
       response,
       SearchSettingsSchema.field.smartSearch,
       response.smartSearch ?? false,
+    ),
+    searchRedesign: mergeOptionalBool(
+      fallback?.searchRedesign,
+      response,
+      SearchSettingsSchema.field.searchRedesign,
+      response.searchRedesign ?? false,
     ),
     searchResultDisplayBehavior:
       response.searchResultDisplayBehavior === SearchResultDisplayBehavior.UNSPECIFIED
@@ -142,7 +150,7 @@ function mergeSaveSearchResponse(
   });
 }
 
-function mergeImplicitBool(
+function mergeOptionalBool(
   fallback: boolean | undefined,
   response: SearchSettings,
   field: (typeof SearchSettingsSchema.field)["filterNastyResults"],

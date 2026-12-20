@@ -40,6 +40,7 @@ const cachedSearchSettingsSchema = v.looseObject({
     rememberQuickFilters: v.boolean(),
     resolutionFilters: v.array(v.number()),
     smartSearch: v.optional(v.boolean()),
+    searchRedesign: v.optional(v.boolean()),
     searchResultDisplayBehavior: v.number(),
     searchResultTitleBehavior: v.number(),
     sortBy: v.number(),
