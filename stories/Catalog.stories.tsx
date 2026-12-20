@@ -15,7 +15,7 @@ export const Movies = page("/movies");
 export const MoviesByDate = page("/movies?sort=date-desc");
 export const MoviesLoading = page("/movies", { loading: "GetMovies" });
 export const MoviesEmpty = page("/movies", { responses: { GetMovies: moviesResponse([]) } });
-export const MoviesError = page("/movies", { failure: "GetMovies" });
+export const MoviesError = page("/movies", { failOnce: "GetMovies" });
 export const MovieDetails = page(movie);
 export const MovieSearchLoading = page(movie, { loading: "Search" });
 export const MovieSearchError = page(movie, { failure: "Search" });

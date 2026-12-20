@@ -44,8 +44,8 @@ function search(term: string, expected: string | RegExp, scenario: Scenario = {}
 }
 export const TitleMatches = search("synthetic", /Synthetic Feature Beta \(2014\)/);
 export const NoMatches = search("missing", "no titles found");
-export const SearchUnavailable = search("synthetic", "title search is temporarily unavailable", {
-  failure: "SearchBingeTitles",
+export const SearchUnavailable = search("synthetic", /title search is temporarily unavailable/i, {
+  failOnce: "SearchBingeTitles",
 });
 export const IMDbLink = {
   name: "IMDb Link",
@@ -106,5 +106,34 @@ export const DismissResults = {
     await expect(field).toHaveFocus();
     await expect(field).toHaveValue("synthetic");
     await expect(view.queryByRole("listbox")).toBeNull();
+  },
+};
+
+export const DeleteConfirmation = { ...editor(), play: clickButtons("Edit this binge", "delete") };
+export const SaveConflict = {
+  ...editor({ saveOutcome: "conflict" }),
+  play: async () => {
+    const view = await dialog();
+    await userEvent.type(view.getByLabelText("title"), ", my edit");
+    await userEvent.click(view.getByRole("button", { name: "save binge" }));
+    await view.findByRole("button", { name: "load latest version" });
+  },
+};
+export const SaveRateLimited = {
+  ...editor({ saveOutcome: "rate-limit" }),
+  play: async () => {
+    const view = await dialog();
+    await userEvent.type(view.getByLabelText("title"), ", my edit");
+    await userEvent.click(view.getByRole("button", { name: "save binge" }));
+    await view.findByText(/too many requests/i);
+  },
+};
+export const DiscardConfirmation = {
+  ...editor(),
+  play: async () => {
+    const view = await dialog();
+    await userEvent.type(view.getByLabelText("title"), ", my edit");
+    await userEvent.keyboard("{Escape}");
+    await view.findByRole("button", { name: "discard changes" });
   },
 };
