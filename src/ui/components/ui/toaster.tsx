@@ -13,6 +13,7 @@ export function Toaster(props: ToasterProps) {
       theme={theme}
       toastOptions={{
         classNames: {
+          icon: "self-start h-[1.5em]!",
           actionButton: "group-[.toast]:bg-fg-1 group-[.toast]:text-fg-inverse lowercase",
           cancelButton: "group-[.toast]:bg-hover group-[.toast]:text-fg-3 [&+[data-action]]:ml-0!",
           description: "group-[.toast]:text-fg-3",

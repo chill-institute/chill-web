@@ -116,3 +116,27 @@ test("retry replaces a failed catalog with results", async ({ page, colorScheme 
   await expect(page.locator('[data-slot="poster-card"]').first()).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("the transfer warning icon follows the first line when the message wraps", async ({
+  page,
+  colorScheme,
+}) => {
+  await page.goto(
+    `/iframe.html?viewMode=story&id=pages-search--transfer-error&globals=theme:${colorScheme}`,
+  );
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: /confirm the send/ });
+  await expect(toast).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const wrapped of [true, false]) {
+    if (!wrapped)
+      await page.addStyleTag({ content: "[data-sonner-toast] { width: 700px !important }" });
+    const icon = await toast.locator("[data-icon] svg").boundingBox();
+    const title = await toast.locator("[data-title]").evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      return { top, height, line: parseFloat(getComputedStyle(el).lineHeight) };
+    });
+    if (!icon) throw new Error("Missing transfer icon");
+    expect(title.height > title.line + 1).toBe(wrapped);
+    expect(Math.abs(icon.y + icon.height / 2 - title.top - title.line / 2)).toBeLessThan(1);
+  }
+});
