@@ -1,0 +1,79 @@
+import { toast } from "sonner";
+import { appScenarioMethods } from "../e2e/support/app-scenarios";
+import { binge, bingeResponse, bingesResponse } from "../e2e/support/seeds";
+
+const responses = {
+  ...appScenarioMethods(),
+  ListBinges: bingesResponse([binge()]),
+  GetBinge: bingeResponse(binge()),
+  AddTransfer: { status: "OK" },
+};
+type Method = keyof typeof responses;
+export type Scenario = {
+  signedOut?: boolean;
+  grouped?: boolean;
+  offline?: boolean;
+  loading?: Method;
+  failure?: Method;
+  responses?: Partial<Record<Method, unknown>>;
+};
+
+export function startScenario(scenario: Scenario) {
+  const original = window.fetch;
+  const methods = new Map(Object.entries({ ...responses, ...scenario.responses }));
+  const saved = new Map(
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith("chill."))
+      .map((key) => [key, localStorage.getItem(key)]),
+  );
+  function clear() {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("chill.") && key !== "chill.theme") localStorage.removeItem(key);
+  }
+  clear();
+  if (!scenario.signedOut) localStorage.setItem("chill.auth_token", "story-fixture");
+  if (scenario.grouped) localStorage.setItem("chill.search.groupReleases", "1");
+  window.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    if (url.origin === location.origin) return original(input, init);
+    if (url.origin !== import.meta.env.VITE_PUBLIC_API_BASE_URL)
+      throw new Error(`Unexpected request to ${url.origin}`);
+    if (url.pathname === "/healthz")
+      return Response.json(
+        { status: scenario.offline ? "unavailable" : "ok" },
+        { status: scenario.offline ? 503 : 200 },
+      );
+    if (url.pathname === "/stremio/credential") return Response.json({ credential: "demo" });
+    if (url.pathname.startsWith("/stremio/")) return Response.json({});
+    const method = url.pathname.split("/").at(-1);
+    if (method && method === scenario.loading) {
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      return new Promise<Response>((_, reject) => {
+        signal?.throwIfAborted();
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }
+    if (method && method === scenario.failure)
+      return Response.json(
+        {
+          code: "unavailable",
+          message: "Service temporarily unavailable. Please try again shortly.",
+        },
+        { status: 503 },
+      );
+    if (method === "SaveUserSettings") {
+      const body = await new Request(input, init).json();
+      methods.set("GetUserSettings", body.settings);
+      return Response.json(body.settings);
+    }
+    if (method && methods.has(method)) return Response.json(methods.get(method));
+    throw new Error(`Missing fixture for ${url.pathname}`);
+  };
+  return () => {
+    window.fetch = original;
+    toast.dismiss();
+    clear();
+    for (const [key, value] of saved)
+      if (value !== null && key !== "chill.theme") localStorage.setItem(key, value);
+  };
+}

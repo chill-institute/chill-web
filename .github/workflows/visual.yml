@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - ".github/workflows/visual.yml"
+      - ".storybook/**"
+      - "stories/**"
+      - "playwright.storybook.config.ts"
       - "e2e/support/**"
       - "e2e/visual/**"
       - "package.json"
@@ -43,6 +46,9 @@ jobs:
 
       - name: Run visual regression tests
         run: vp run visual
+
+      - name: Check Storybook on desktop and mobile
+        run: vp run storybook:check
 
       - name: Upload visual artifacts
         if: failure()
