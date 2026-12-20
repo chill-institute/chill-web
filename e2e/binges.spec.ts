@@ -1116,11 +1116,13 @@ for (const recovery of ["same account", "changed account", "expired", "storage f
     const title = dialog.getByLabel("title", { exact: true });
     if (recovery === "storage full")
       await page.evaluate(() => {
-        const set = Storage.prototype.setItem;
+        const setLocal = localStorage.setItem.bind(localStorage);
+        const setSession = sessionStorage.setItem.bind(sessionStorage);
         Storage.prototype.setItem = function (key, value) {
           if (this === sessionStorage && key === "chill.interrupted-binge")
             throw new DOMException("full", "QuotaExceededError");
-          set.call(this, key, value);
+          if (this === sessionStorage) setSession(key, value);
+          else setLocal(key, value);
         };
       });
     await title.fill("Keep this draft");
