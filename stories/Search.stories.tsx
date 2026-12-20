@@ -37,3 +37,13 @@ export const TransferSuccess = {
     await within(document.body).findByRole("button", { name: "sent!" });
   },
 };
+
+export const FilteredEmpty = {
+  ...page(path),
+  play: async () => {
+    const view = within(document.body);
+    await view.findAllByRole("button", { name: "send to put.io" });
+    await userEvent.click(view.getByRole("checkbox", { name: "720p" }));
+    await view.findByRole("button", { name: "clear filters" });
+  },
+};

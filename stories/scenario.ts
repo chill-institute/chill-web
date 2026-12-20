@@ -50,6 +50,7 @@ export function startScenario(scenario: Scenario) {
   clear();
   if (!scenario.signedOut) localStorage.setItem("chill.auth_token", "story-fixture");
   if (scenario.grouped) localStorage.setItem("chill.search.groupReleases", "1");
+  let movieSource: string | undefined;
   window.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (url.origin === location.origin) return original(input, init);
@@ -89,8 +90,26 @@ export function startScenario(scenario: Scenario) {
     }
     if (method === "SaveUserSettings") {
       const body = await new Request(input, init).json();
+      const source = body.settings?.catalog?.moviesSource;
+      if (typeof source === "string") movieSource = source;
       methods.set("GetUserSettings", body.settings);
       return Response.json(body.settings);
+    }
+    if (method === "GetMovies" || method === "GetTVShows") {
+      const source =
+        method === "GetMovies" ? movieSource : (await new Request(input, init).json()).source;
+      const initial = methods.get(method);
+      const fallback = responses[method];
+      if (
+        typeof source === "string" &&
+        initial &&
+        typeof initial === "object" &&
+        "source" in initial &&
+        source !== initial.source &&
+        fallback &&
+        typeof fallback === "object"
+      )
+        return Response.json({ ...fallback, source });
     }
     if (method && methods.has(method)) return Response.json(methods.get(method));
     throw new Error(`Missing fixture for ${url.pathname}`);

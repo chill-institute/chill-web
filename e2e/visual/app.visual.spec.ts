@@ -713,3 +713,22 @@ test("settings provider error", async ({ authenticatedPage, mockRpc }) => {
     panelVisualOptions,
   );
 });
+
+test("empty movie catalog", async ({ authenticatedPage: page, mockRpc }) => {
+  await mockRpc(defaultMethods({ GetMovies: moviesResponse([]) }));
+  await page.goto("/movies");
+  await expect(page.getByRole("button", { name: "try YTS" })).toBeVisible();
+  await expect(page.locator('[data-slot="empty"]')).toHaveScreenshot(
+    "movies-empty.png",
+    pagePanelOptions,
+  );
+});
+test("empty search results", async ({ authenticatedPage: page, mockRpc }) => {
+  await mockRpc(defaultMethods({ Search: searchResponse("synthetic", []) }));
+  await page.goto("/search?q=synthetic");
+  await expect(page.getByRole("button", { name: "edit search" })).toBeVisible();
+  await expect(page.locator('[data-slot="empty"]')).toHaveScreenshot(
+    "search-empty.png",
+    pagePanelOptions,
+  );
+});

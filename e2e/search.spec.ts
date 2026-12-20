@@ -301,9 +301,15 @@ test.describe("search page", () => {
 
     await authenticatedPage.goto("/search?q=nonexistent");
 
-    await expect(authenticatedPage.getByText("we found absolutely nothing")).toBeVisible({
+    await expect(authenticatedPage.getByText("Well, we found absolutely nothing.")).toBeVisible({
       timeout: 5000,
     });
+    await authenticatedPage.getByRole("button", { name: "edit search" }).click();
+    const input = authenticatedPage.getByRole("textbox", { name: "Search query" });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("nonexistent");
+    await authenticatedPage.keyboard.type("shorter");
+    await expect(input).toHaveValue("shorter");
   });
 
   test("html search responses stay in the search error surface", async ({
@@ -455,7 +461,9 @@ test.describe("search page", () => {
 
     const quickFilters = authenticatedPage.getByRole("group", { name: /quick filters/i });
     await quickFilters.getByRole("checkbox", { name: "1080p" }).click();
-    await expect(authenticatedPage.getByText("Those filters")).toBeVisible({ timeout: 5000 });
+    await expect(authenticatedPage.getByText("Your filters ruled")).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test("add transfer from search results", async ({ authenticatedPage, mockRpc }) => {
@@ -531,7 +539,7 @@ test.describe("search page", () => {
     await authenticatedPage.goto("/search");
 
     await expect(authenticatedPage.locator("table")).toBeHidden();
-    await expect(authenticatedPage.getByText("we found absolutely nothing")).toBeHidden();
+    await expect(authenticatedPage.getByText("Well, we found absolutely nothing.")).toBeHidden();
     await expect(authenticatedPage.getByRole("group", { name: /quick filters/i })).toBeHidden();
   });
 

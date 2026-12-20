@@ -210,7 +210,7 @@ test.describe("movies", () => {
 
     await authenticatedPage.goto("/movies");
 
-    await expect(authenticatedPage.getByText("No movies from this source.")).toBeVisible({
+    await expect(authenticatedPage.getByText("IMDb Moviemeter came up empty.")).toBeVisible({
       timeout: 5000,
     });
   });

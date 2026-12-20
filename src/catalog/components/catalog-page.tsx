@@ -19,7 +19,7 @@ import { ShellSettingsMenu } from "@/components/shell-settings-menu";
 import { InstituteBrand, InstituteTabs } from "@/components/top-nav";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { Button } from "@/ui/components/ui/button";
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/ui/components/ui/empty";
+import { EmptyState } from "@/ui/components/empty-state";
 import { Skeleton } from "@/ui/components/ui/skeleton";
 import { StickyHeader } from "@/ui/components/sticky-header";
 import { PosterCard } from "@/ui/components/poster-card";
@@ -28,12 +28,13 @@ import { SortRow } from "@/ui/components/sort-row";
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { useAuth } from "@/auth/auth";
 import { USER_SETTINGS_MUTATION_KEY } from "@/queries/settings-mutation";
-import { instituteLogoUrl } from "@/ui/lib/brand-assets";
 
 import { useMoviesQuery } from "@/catalog/queries/movies";
 import { useSaveSettings, useSettingsQuery } from "@/catalog/queries/settings";
 import { useTVShowsQuery } from "@/catalog/queries/tv-shows";
 import {
+  moviesSourceLabels,
+  getTVShowsSourceLabel,
   moviesSources,
   tvShowsSources,
   applyCatalogAppSettingsPatch,
@@ -127,9 +128,7 @@ export function CatalogPage({ tab }: CatalogPageProps) {
         query={moviesQuery}
         sort={sort}
         source={selectedMoviesSource}
-        onPickAnotherSource={() => {
-          const next = cycleSource(moviesSources, selectedMoviesSource);
-          if (next === undefined) return;
+        onPickAnotherSource={(next) => {
           patchConfig({ moviesSource: next });
           void navigate({
             to: "/movies",
@@ -143,9 +142,7 @@ export function CatalogPage({ tab }: CatalogPageProps) {
         query={tvShowsQuery}
         sort={sort}
         source={selectedTVShowsSource}
-        onPickAnotherSource={() => {
-          const next = cycleSource(tvShowsSources, selectedTVShowsSource);
-          if (next === undefined) return;
+        onPickAnotherSource={(next) => {
           void navigate({
             to: "/tv-shows",
             search: (prev) => ({ ...prev, source: next }),
@@ -255,7 +252,7 @@ type MoviesContentProps = {
   query: ReturnType<typeof useMoviesQuery>;
   source: CatalogAppSettings["moviesSource"];
   sort: CatalogSort;
-  onPickAnotherSource: () => void;
+  onPickAnotherSource: (source: MoviesSource) => void;
 };
 
 function MoviesContent({ query, source, sort, onPickAnotherSource }: MoviesContentProps) {
@@ -272,8 +269,17 @@ function MoviesContent({ query, source, sort, onPickAnotherSource }: MoviesConte
       if (movies.data.source !== source) return <PosterGridSkeleton tab="movies" />;
       if (movies.data.movies.length === 0) {
         if (movies.isFetching) return <PosterGridSkeleton tab="movies" />;
+        const next = cycleSource(moviesSources, source);
         return (
-          <EmptyState message="No movies from this source." onTryAnother={onPickAnotherSource} />
+          <EmptyState
+            icon="🍿"
+            title={`${moviesSourceLabels[source]} came up empty.`}
+            action={
+              <Button onClick={() => onPickAnotherSource(next)}>
+                try {moviesSourceLabels[next]}
+              </Button>
+            }
+          />
         );
       }
       return (
@@ -313,7 +319,7 @@ type TVShowsContentProps = {
   query: ReturnType<typeof useTVShowsQuery>;
   source: CatalogAppSettings["tvShowsSource"];
   sort: CatalogSort;
-  onPickAnotherSource: () => void;
+  onPickAnotherSource: (source: TVShowsSource) => void;
 };
 
 function TVShowsContent({ query, source, sort, onPickAnotherSource }: TVShowsContentProps) {
@@ -330,8 +336,23 @@ function TVShowsContent({ query, source, sort, onPickAnotherSource }: TVShowsCon
       if (shows.data.source !== source) return <PosterGridSkeleton tab="tv-shows" />;
       if (shows.data.shows.length === 0) {
         if (shows.isFetching) return <PosterGridSkeleton tab="tv-shows" />;
+        const next = cycleSource(tvShowsSources, source);
+        const all = source === TVShowsSource.TV_SHOWS_SOURCE_ALL_PROVIDERS;
         return (
-          <EmptyState message="No TV shows from this source." onTryAnother={onPickAnotherSource} />
+          <EmptyState
+            icon="📺"
+            title={
+              all
+                ? "No shows in the combined list."
+                : `${getTVShowsSourceLabel(source)} came up empty.`
+            }
+            description={all ? "Let’s check one provider at a time." : undefined}
+            action={
+              <Button onClick={() => onPickAnotherSource(next)}>
+                try {getTVShowsSourceLabel(next)}
+              </Button>
+            }
+          />
         );
       }
       return (
@@ -411,31 +432,6 @@ function SortRowSkeleton() {
   );
 }
 
-function EmptyState({ message, onTryAnother }: { message: string; onTryAnother?: () => void }) {
-  return (
-    <Empty size="lg" className="animate-reveal">
-      <EmptyHeader>
-        <EmptyMedia className="mb-1">
-          <img
-            src={instituteLogoUrl}
-            width={48}
-            height={48}
-            alt=""
-            className="border-border-strong rounded border"
-          />
-        </EmptyMedia>
-        <EmptyTitle variant="display">{message}</EmptyTitle>
-      </EmptyHeader>
-      {onTryAnother ? (
-        <EmptyContent>
-          <Button onClick={onTryAnother}>try another source</Button>
-        </EmptyContent>
-      ) : null}
-    </Empty>
-  );
-}
-
-function cycleSource(list: ReadonlyArray<number>, current: number): number | undefined {
-  const idx = list.indexOf(current);
-  return list[idx < 0 ? 0 : (idx + 1) % list.length];
+function cycleSource<T extends number>(list: readonly [T, ...T[]], current: T): T {
+  return list[list.indexOf(current) + 1] ?? list[0];
 }

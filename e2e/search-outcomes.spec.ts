@@ -172,7 +172,7 @@ for (const mode of [SearchResultDisplayBehavior.ALL, SearchResultDisplayBehavior
           return fulfillSubmittedSettings(route);
         });
         await page.goto("/search?q=ubuntu");
-        await expect(page.getByText("Those filters")).toBeVisible();
+        await expect(page.getByText("Your filters ruled")).toBeVisible();
         await expect(page.getByText(matrix)).toBeHidden();
         await page.getByRole("button", { name: "clear filters" }).click();
         await expect(page.getByText(title)).toBeVisible();

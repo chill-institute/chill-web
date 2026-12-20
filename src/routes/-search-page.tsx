@@ -172,7 +172,8 @@ export function SearchPage() {
           <EmptyState
             icon="📡"
             title={indexers.length ? "no trackers enabled." : "no trackers available."}
-            description={
+            description={indexers.length ? "Pick a tracker so we know where to look." : undefined}
+            action={
               indexers.length ? (
                 <Button size="sm" onClick={() => setTrackersOpen(true)}>
                   tracker settings
@@ -209,13 +210,10 @@ export function SearchPage() {
             <EmptyState
               icon="📡"
               title={message}
-              description={
-                <>
-                  <span>Try again in a few minutes.</span>
-                  <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
-                    try again
-                  </Button>
-                </>
+              action={
+                <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
+                  try again
+                </Button>
               }
             />
           );
@@ -225,10 +223,8 @@ export function SearchPage() {
             icon="🤠"
             title="Well, we found absolutely nothing."
             description={
-              <div>
-                Maybe try searching for something else?
-                <br />
-                Like…{" "}
+              <>
+                Try just the title. Or how about{" "}
                 <Link
                   className="decoration-fg-4 hover-hover:hover:text-fg-1 hover-hover:hover:decoration-fg-1 inline-block underline decoration-1 underline-offset-3 transition-[color,translate,text-decoration-color] duration-fast hover:-translate-y-px"
                   to="/search"
@@ -236,21 +232,43 @@ export function SearchPage() {
                 >
                   The Matrix?
                 </Link>
-              </div>
+              </>
+            }
+            action={
+              <Button
+                size="sm"
+                onClick={() => {
+                  const field = document.getElementById("search-global");
+                  if (field instanceof HTMLInputElement) {
+                    field.focus();
+                    field.select();
+                  }
+                }}
+              >
+                edit search
+              </Button>
             }
           />
         ))
         .with("filter-empty", () => (
           <EmptyState
             icon="🤨"
-            title="Those filters… they do nothing!"
+            title={
+              displayedResults.length === 1
+                ? "We found one release."
+                : `We found ${displayedResults.length} releases.`
+            }
             description={
-              <>
-                <span>Try changing your filters.</span>
-                <Button size="sm" onClick={clearFilters}>
-                  clear filters
-                </Button>
-              </>
+              displayedResults.length === 1
+                ? "Your filters ruled it out."
+                : displayedResults.length === 2
+                  ? "Your filters ruled out both."
+                  : "Your filters ruled them all out."
+            }
+            action={
+              <Button size="sm" onClick={clearFilters}>
+                clear filters
+              </Button>
             }
           />
         ))

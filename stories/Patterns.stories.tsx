@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Compass, Search } from "lucide-react";
+import { Compass } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { PosterCard } from "@/ui/components/poster-card";
 import { StatusPanel } from "@/ui/components/status-panel";
@@ -28,7 +28,13 @@ export function PosterCards() {
   );
 }
 export function EmptyResults() {
-  return <EmptyState icon={<Search />} title="No results" description="Try a different title." />;
+  return (
+    <EmptyState
+      icon="🤠"
+      title="Well, we found absolutely nothing."
+      description="Try a different title."
+    />
+  );
 }
 export function Status() {
   return (
