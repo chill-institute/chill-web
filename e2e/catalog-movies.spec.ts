@@ -294,11 +294,21 @@ test.describe("movies", () => {
     await expect(toggle).toHaveAccessibleName("show more of the synopsis");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
+    await expect(toggle).toHaveText("show more");
+    const expectBelow = async () => {
+      const paragraph = await stableElementBox(overviewText);
+      const control = await stableElementBox(toggle.getByText(/show more|show less/));
+      expect(control.y).toBeGreaterThanOrEqual(paragraph.y + paragraph.height);
+      expect(Math.abs(control.x - paragraph.x)).toBeLessThan(2);
+    };
+    await expectBelow();
     await toggle.focus();
     await authenticatedPage.keyboard.press("Enter");
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(toggle).toHaveAccessibleName("show less of the synopsis");
+    await expect(toggle).toHaveText("show less");
+    await expectBelow();
     const expandedHeight = (await overviewText.boundingBox())?.height ?? 0;
     expect(expandedHeight).toBeGreaterThan(collapsedHeight);
 

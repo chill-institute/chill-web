@@ -248,6 +248,7 @@ function DetailOverviewSkeleton() {
       <Skeleton className="h-3 w-full" />
       <Skeleton className="h-3 w-full" />
       <Skeleton className="h-3 w-2/3" />
+      <Skeleton className="my-1 h-3 w-16" />
     </div>
   );
 }
@@ -273,12 +274,12 @@ function DetailOverview({ text }: { text: string }) {
   }, []);
 
   return (
-    <div data-detail-overview className="flex items-end gap-1">
+    <div data-detail-overview className="flex flex-col items-start gap-1">
       <p
         key={text}
         id={textId}
         ref={watchOverflow}
-        className={cn("text-fg-2 m-0 min-w-0 flex-1 text-sm/5", !expanded && "line-clamp-3")}
+        className={cn("text-fg-2 m-0 w-full text-sm/5", !expanded && "line-clamp-3")}
       >
         {text}
       </p>
@@ -290,9 +291,11 @@ function DetailOverview({ text }: { text: string }) {
           aria-controls={textId}
           aria-label={expanded ? "show less of the synopsis" : "show more of the synopsis"}
           onClick={() => setExpanded((value) => !value)}
-          className="ring-offset-surface"
+          className="ring-offset-surface -ml-2"
         >
-          {expanded ? "less" : "more"}
+          <span className="underline underline-offset-4">
+            {expanded ? "show less" : "show more"}
+          </span>
         </Button>
       ) : null}
     </div>

@@ -361,7 +361,7 @@ test("movie detail modal", async ({ authenticatedPage, mockRpc }) => {
   await expect(
     dialog.getByText("Synthetic.Feature.Alpha.2010.1080p.BluRay.x264-FIXTURE"),
   ).toBeVisible();
-  await expect(dialog).toHaveScreenshot("movie-detail-modal.png", visualOptions);
+  await expect(dialog).toHaveScreenshot("movie-detail-modal.png", panelVisualOptions);
 });
 
 test("movie detail modal expanded synopsis", async ({ authenticatedPage, mockRpc }) => {
@@ -375,7 +375,10 @@ test("movie detail modal expanded synopsis", async ({ authenticatedPage, mockRpc
   await expect(dialog.getByText("no torrent results found")).toBeVisible();
   await dialog.getByRole("button", { name: "show more of the synopsis" }).click();
   await expect(dialog.getByRole("button", { name: "show less of the synopsis" })).toBeVisible();
-  await expect(dialog).toHaveScreenshot("movie-detail-modal-expanded-synopsis.png", visualOptions);
+  await expect(dialog).toHaveScreenshot(
+    "movie-detail-modal-expanded-synopsis.png",
+    panelVisualOptions,
+  );
 });
 
 test("movie detail modal loading", async ({ authenticatedPage, mockRpc }) => {
@@ -404,7 +407,7 @@ test("movie detail modal loading", async ({ authenticatedPage, mockRpc }) => {
 
   const dialog = authenticatedPage.getByRole("dialog", { name: "Synthetic Feature Alpha details" });
   await expect(dialog.locator("[data-detail-modal-body]")).toBeVisible();
-  await expect(dialog).toHaveScreenshot("movie-detail-modal-loading.png", visualOptions);
+  await expect(dialog).toHaveScreenshot("movie-detail-modal-loading.png", panelVisualOptions);
 
   releaseSearch();
 });
@@ -427,7 +430,7 @@ test("movie detail modal search error", async ({ authenticatedPage, mockRpc }) =
   await expect(
     dialog.getByText("Service temporarily unavailable. Please try again shortly."),
   ).toBeVisible({ timeout: 5000 });
-  await expect(dialog).toHaveScreenshot("movie-detail-modal-search-error.png", visualOptions);
+  await expect(dialog).toHaveScreenshot("movie-detail-modal-search-error.png", panelVisualOptions);
 });
 
 test("tv show detail modal loading", async ({ authenticatedPage, mockRpc }) => {
