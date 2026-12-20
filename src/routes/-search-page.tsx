@@ -7,6 +7,7 @@ import { match } from "ts-pattern";
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
+import { SearchStreamError, SearchStreamUpdate } from "@/components/search-stream-notices";
 import { SearchTrackerModal } from "@/components/search-tracker-modal";
 import { recoveryTriggerId, settingsMask } from "@/components/shell-settings-menu";
 import { Button } from "@/ui/components/ui/button";
@@ -32,6 +33,7 @@ import { combineQueries } from "@/queries/combine";
 import { useIndexersQuery } from "@/queries/indexers";
 import { useLastSearchTrackers, useSearchQueries } from "@/queries/search";
 import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
+import { useSearchStream } from "@/queries/search-stream";
 import { useSettingsQuery } from "@/queries/settings";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
 
@@ -49,6 +51,8 @@ export function SearchPage() {
   const indexersQuery = useIndexersQuery();
   const lastSearch = useLastSearchTrackers();
   const redesigned = isSearchRedesignEnabled(configQuery.data);
+  const searchMode = redesigned ? "redesign" : "classic";
+  const searchReady = configQuery.status === "success";
   const [trackerModalOpen, setTrackerModalOpen] = useState(false);
   const trackerReturnFocus = useRef<HTMLElement | null>(null);
   const {
@@ -74,9 +78,23 @@ export function SearchPage() {
     [searchGeneration, enabledIndexers],
   );
 
-  const searchState = useSearchQueries(submittedQuery, enabledIndexers, searchGeneration);
+  const classicSearchState = useSearchQueries(
+    submittedQuery,
+    enabledIndexers,
+    searchGeneration,
+    searchReady && !redesigned,
+  );
+  const streamSearch = useSearchStream({
+    query: submittedQuery,
+    enabledIndexers,
+    generation: searchGeneration,
+    mode: searchMode,
+    enabled: searchReady && redesigned,
+  });
+  const searchState = redesigned ? streamSearch : classicSearchState;
+  const streamError = redesigned ? streamSearch.error : null;
   const behavior = appSettings?.searchResultDisplayBehavior;
-  const isFastestMode = behavior === SearchResultDisplayBehavior.FASTEST;
+  const isFastestMode = !redesigned && behavior === SearchResultDisplayBehavior.FASTEST;
   const fastestMode = useFastestMode(isFastestMode, submittedQuery, searchState, searchSourceKey);
   const displayedResults = isFastestMode ? fastestMode.results : searchState.results;
 
@@ -222,6 +240,26 @@ export function SearchPage() {
           />
         ))
         .with("failed", () => {
+          if (redesigned) {
+            const message =
+              streamError?.message ??
+              (searchState.failedCount < searchState.totalCount
+                ? "No matches found. Some sources were unavailable."
+                : "Search is temporarily unavailable.");
+            return (
+              <EmptyState
+                icon="📡"
+                title={message}
+                action={
+                  streamError && !streamError.retryable ? undefined : (
+                    <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
+                      try again
+                    </Button>
+                  )
+                }
+              />
+            );
+          }
           const error = searchState.firstError;
           if (
             error instanceof ConnectError &&
@@ -317,6 +355,19 @@ export function SearchPage() {
 
       return (
         <>
+          {redesigned && streamError && displayedResults.length > 0 ? (
+            <SearchStreamError
+              error={streamError}
+              onRetry={() => startSearchGeneration(queryClient)}
+              className="mx-auto w-full max-w-7xl"
+            />
+          ) : null}
+          {redesigned && streamSearch.hiddenCount > 0 ? (
+            <SearchStreamUpdate
+              hiddenCount={streamSearch.hiddenCount}
+              onUpdate={streamSearch.reveal}
+            />
+          ) : null}
           {renderContent}
           <SearchTrackerModal
             settings={configQuery.data}

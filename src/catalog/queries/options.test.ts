@@ -27,10 +27,21 @@ function unusedCall() {
   return Promise.reject(new Error("unused api method"));
 }
 
+function unusedStream(): AsyncIterable<never> {
+  return {
+    [Symbol.asyncIterator]() {
+      return {
+        next: () => Promise.reject(new Error("unused api method")),
+      };
+    },
+  };
+}
+
 function createApiStub() {
   return {
     getUserProfile: unusedCall,
     search: vi.fn(async () => create(SearchResponseSchema, {})),
+    searchStream: unusedStream,
     getIndexers: unusedCall,
     getUserSettings: unusedCall,
     saveUserSettings: unusedCall,

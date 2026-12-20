@@ -1,10 +1,15 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJsonString } from "@bufbuild/protobuf";
 import {
   BingeMediaType,
   MoviesSource,
+  SearchCompletion,
   SearchSettingsSchema,
+  SearchStreamDoneSchema,
+  SearchStreamEventSchema,
+  SearchStreamStartedSchema,
   TVShowsSource,
   UserSettingsSchema,
+  type SearchStreamEvent,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
@@ -93,6 +98,92 @@ describe("createApi request metadata", () => {
     await api.getUserProfile();
 
     expect(capturedRequest?.headers.get("Authorization")).toBe("Bearer sample-token");
+  });
+
+  it("streams SearchStream events with request metadata", async () => {
+    let capturedRequest: Request | undefined;
+    const encoder = new TextEncoder();
+    const frame = (flags: number, payload: Uint8Array) => {
+      const bytes = new Uint8Array(payload.length + 5);
+      const view = new DataView(bytes.buffer);
+      view.setUint8(0, flags);
+      view.setUint32(1, payload.length);
+      bytes.set(payload, 5);
+      return bytes;
+    };
+    const events = [
+      create(SearchStreamEventSchema, {
+        sequence: 1n,
+        event: {
+          case: "started",
+          value: create(SearchStreamStartedSchema, { query: "dune", trackerIds: ["yts"] }),
+        },
+      }),
+      create(SearchStreamEventSchema, {
+        sequence: 2n,
+        event: {
+          case: "done",
+          value: create(SearchStreamDoneSchema, {
+            completion: SearchCompletion.FINAL,
+            totalResults: 0n,
+          }),
+        },
+      }),
+    ];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      capturedRequest = new Request(input, init);
+      const chunks = events.map((event: SearchStreamEvent) =>
+        frame(0, encoder.encode(toJsonString(SearchStreamEventSchema, event))),
+      );
+      chunks.push(frame(2, encoder.encode("{}")));
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(chunk);
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { "Content-Type": "application/connect+json" },
+      });
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+    const received: bigint[] = [];
+    for await (const event of api.searchStream("dune")) {
+      received.push(event.sequence);
+    }
+
+    expect(received).toEqual([1n, 2n]);
+    expect(capturedRequest?.url).toContain("/v4/chill.v4.UserService/SearchStream");
+    expect(capturedRequest?.headers.get("X-Request-Id")).toBeTruthy();
+  });
+
+  it("aborts a SearchStream request when the caller signal aborts", async () => {
+    let requestSignal: AbortSignal | undefined;
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal ?? undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          requestSignal?.addEventListener(
+            "abort",
+            () => controller.error(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          );
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { "Content-Type": "application/connect+json" },
+      });
+    });
+    const api = createApi({ authToken: "placeholder", baseUrl: "https://api.example.test" });
+    const controller = new AbortController();
+    const iterator = api.searchStream("dune", undefined, controller.signal)[Symbol.asyncIterator]();
+    const pending = iterator.next();
+    await Promise.resolve();
+    controller.abort();
+    await expect(pending).rejects.toBeInstanceOf(Error);
+    expect(requestSignal?.aborted).toBe(true);
   });
 
   it("reports an unauthenticated Connect response to onAuthFailure", async () => {

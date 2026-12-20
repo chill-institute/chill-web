@@ -188,6 +188,37 @@ describe("live tracker status", () => {
     },
   );
 
+  it("shows streamed tracker statuses in live mode", () => {
+    const cases: [TrackerOutcome, string][] = [
+      [{ id: "yts", count: 0, failed: false, pending: true, status: "pending" }, "queued"],
+      [{ id: "yts", count: 0, failed: false, pending: true, status: "searching" }, "searching"],
+      [
+        {
+          id: "yts",
+          count: 2,
+          failed: false,
+          pending: false,
+          status: "succeeded",
+          elapsedMs: 420,
+        },
+        "done · 2 results · 420ms",
+      ],
+      [
+        { id: "yts", count: 0, failed: false, pending: false, status: "empty" },
+        "done · no matches",
+      ],
+      [{ id: "yts", count: 0, failed: false, pending: false, late: true, status: "late" }, "late"],
+      [{ id: "yts", count: 0, failed: true, pending: false, status: "error" }, "error"],
+      [{ id: "yts", count: 0, failed: false, pending: false, status: "canceled" }, "canceled"],
+      [{ id: "yts", count: 0, failed: false, pending: false, status: "skipped" }, "skipped"],
+    ];
+
+    for (const [live, expected] of cases) {
+      const html = renderList({ liveTrackers: [live] });
+      expect(statusText(html, "yts")).toBe(expected);
+    }
+  });
+
   it("shows idle last search status when no search is active", () => {
     const html = renderList({
       lastSearch: [{ id: "yts", count: 7, failed: false }],

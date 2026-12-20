@@ -27,6 +27,7 @@ import {
   type GetTVShowSeasonResponse,
   type GetTVShowsResponse,
   type SearchResponse,
+  type SearchStreamEvent,
   type UserIndexer,
   type UserProfile,
   type UserSettings,
@@ -213,6 +214,47 @@ export function createApi({
         signal,
         SEARCH_TIMEOUT_MS,
       ),
+
+    searchStream: (
+      query: string,
+      indexerId?: string,
+      signal?: AbortSignal,
+    ): AsyncIterable<SearchStreamEvent> => {
+      const requestId = newRequestID();
+      const requestHeaders = new Headers(headers);
+      requestHeaders.set("X-Request-Id", requestId);
+      return (async function* () {
+        const timed = withTimeoutSignal(signal, SEARCH_TIMEOUT_MS);
+        const requestController = new AbortController();
+        const abortRequest = () => requestController.abort(timed.signal.reason);
+        if (timed.signal.aborted) abortRequest();
+        else timed.signal.addEventListener("abort", abortRequest, { once: true });
+        try {
+          for await (const event of userClient.searchStream(
+            { query, indexerId: indexerId || undefined },
+            { headers: requestHeaders, signal: requestController.signal },
+          )) {
+            yield event;
+          }
+        } catch (error) {
+          if (timed.didTimeout()) {
+            throw new ClientRequestTimeoutError("Search", {
+              requestId,
+              timeoutMs: SEARCH_TIMEOUT_MS,
+            });
+          }
+          annotateClientRequestEvidence(error, { operation: "Search", requestId });
+          if (isAuthFailure(error)) {
+            onAuthFailure?.(error);
+          }
+          throw error;
+        } finally {
+          timed.signal.removeEventListener("abort", abortRequest);
+          timed.cleanup();
+          requestController.abort();
+        }
+      })();
+    },
 
     getIndexers: async (signal?: AbortSignal): Promise<UserIndexer[]> => {
       const response = await call(

@@ -1,3 +1,4 @@
+import { create, toJsonString } from "@bufbuild/protobuf";
 import { expect, fulfillSubmittedSettings, test } from "./support/fixtures";
 import {
   indexer,
@@ -10,9 +11,17 @@ import {
   CodecFilter,
   OtherFilter,
   ResolutionFilter,
-  type SearchResult,
+  SearchCompletion,
+  SearchStreamDoneSchema,
+  SearchStreamEventSchema,
+  SearchStreamPreviewReadySchema,
+  SearchStreamStartedSchema,
+  SearchStreamTrackerSchema,
+  SearchTrackerEventStatus,
   SearchResultDisplayBehavior,
   SearchResultTitleBehavior,
+  type SearchResult,
+  type SearchStreamEvent,
   SortBy,
   SortDirection,
 } from "@chill-institute/contracts/chill/v4/api_pb";
@@ -104,6 +113,30 @@ async function setupFastestModeSearch(
     await expect.poll(() => heldSlowSearches.length).toBeGreaterThan(0);
     heldSlowSearches.shift()?.();
   };
+}
+
+function connectStreamBody(events: SearchStreamEvent[]) {
+  const encoder = new TextEncoder();
+  const frame = (flags: number, payload: Uint8Array) => {
+    const bytes = new Uint8Array(payload.length + 5);
+    const view = new DataView(bytes.buffer);
+    view.setUint8(0, flags);
+    view.setUint32(1, payload.length);
+    bytes.set(payload, 5);
+    return bytes;
+  };
+  const chunks = events.map((event) =>
+    frame(0, encoder.encode(toJsonString(SearchStreamEventSchema, event))),
+  );
+  chunks.push(frame(2, encoder.encode("{}")));
+  const total = chunks.reduce((length, chunk) => length + chunk.length, 0);
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return Buffer.from(body);
 }
 
 test.describe("search page", () => {
@@ -1079,5 +1112,93 @@ test.describe("search page", () => {
 
     const quickFilters = authenticatedPage.getByRole("group", { name: /quick filters/i });
     await expect(quickFilters.getByRole("checkbox", { name: /hdr/i })).toHaveCount(0);
+  });
+  test("redesigned search freezes the preview until update", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    const results = [
+      searchResult({ id: "a", title: "Ubuntu Preview A", indexer: "yts", source: "YTS" }),
+      searchResult({ id: "b", title: "Ubuntu Preview B", indexer: "rarbg", source: "RARBG" }),
+      searchResult({ id: "c", title: "Ubuntu Late C", indexer: "slow", source: "SlowTracker" }),
+    ];
+    const tracked = (
+      sequence: number,
+      trackerId: string,
+      status: SearchTrackerEventStatus,
+      items: SearchResult[],
+    ) =>
+      create(SearchStreamEventSchema, {
+        sequence: BigInt(sequence),
+        event: {
+          case: "tracker",
+          value: create(SearchStreamTrackerSchema, { trackerId, status, results: items }),
+        },
+      });
+    const events: SearchStreamEvent[] = [
+      create(SearchStreamEventSchema, {
+        sequence: 1n,
+        event: {
+          case: "started",
+          value: create(SearchStreamStartedSchema, {
+            query: "ubuntu",
+            trackerIds: ["yts", "rarbg", "slow"],
+          }),
+        },
+      }),
+      tracked(2, "yts", SearchTrackerEventStatus.SUCCEEDED, [results[0]]),
+      tracked(3, "rarbg", SearchTrackerEventStatus.SUCCEEDED, [results[1]]),
+      create(SearchStreamEventSchema, {
+        sequence: 4n,
+        event: {
+          case: "previewReady",
+          value: create(SearchStreamPreviewReadySchema, {
+            selectedTrackers: 3,
+            nonemptyTrackers: 2,
+            quorum: 2,
+          }),
+        },
+      }),
+      tracked(5, "slow", SearchTrackerEventStatus.SUCCEEDED, [results[2]]),
+      create(SearchStreamEventSchema, {
+        sequence: 6n,
+        event: {
+          case: "done",
+          value: create(SearchStreamDoneSchema, {
+            completion: SearchCompletion.FINAL,
+            totalResults: 3n,
+          }),
+        },
+      }),
+    ];
+
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({ searchRedesign: true }),
+        GetIndexers: indexersResponse(fastestModeIndexers()),
+      }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody(events),
+      }),
+    );
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+
+    const rows = authenticatedPage.locator("table tbody tr");
+    await expect(rows).toHaveCount(2);
+    await expect(authenticatedPage.getByText("Ubuntu Preview A")).toBeVisible();
+    await expect(authenticatedPage.getByText("Ubuntu Preview B")).toBeVisible();
+    await expect(authenticatedPage.getByText("Ubuntu Late C")).toBeHidden();
+    await expect(authenticatedPage.getByText("Found 1 more result")).toBeVisible();
+    await expect(authenticatedPage.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
+
+    await authenticatedPage.getByRole("button", { name: "Update" }).click();
+    await expect(rows).toHaveCount(3);
+    await expect(authenticatedPage.getByText("Ubuntu Late C")).toBeVisible();
+    await expect(authenticatedPage.getByText("Found 1 more result")).toBeHidden();
   });
 });
