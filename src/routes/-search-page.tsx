@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link, getRouteApi } from "@tanstack/react-router";
+import { useMemo } from "react";
+import { Link, getRouteApi, useRouter, useLocation } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { match } from "ts-pattern";
@@ -7,8 +7,7 @@ import { match } from "ts-pattern";
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
-import { IndexersSection } from "@/components/settings-panel/indexers-section";
-import { SettingsModal } from "@/ui/components/settings-modal";
+import { recoveryTriggerId, settingsMask } from "@/components/shell-settings-menu";
 import { Button } from "@/ui/components/ui/button";
 import { QuickFilters } from "@/components/quick-filters";
 import { SearchLoading } from "@/components/search-loading";
@@ -21,7 +20,6 @@ import { useGroupReleases } from "@/hooks/use-group-releases";
 import { useSearchFilters } from "@/hooks/use-search-filters";
 import { defaultSortDirection, formatSearchResults, normalizeQuery } from "@/lib/search";
 import {
-  applyChillSettingsPatch,
   SearchResultDisplayBehavior,
   SortDirection,
   toChillSettings,
@@ -38,7 +36,8 @@ const routeApi = getRouteApi("/search");
 
 export function SearchPage() {
   const queryClient = useQueryClient();
-  const [trackersOpen, setTrackersOpen] = useState(false);
+  const router = useRouter();
+  const settingsOpen = useLocation({ select: (location) => !!location.state.settings });
   const searchParams = routeApi.useSearch();
   const auth = useAuth();
   const submittedQuery = normalizeQuery(searchParams.q ?? "");
@@ -161,7 +160,16 @@ export function SearchPage() {
   const content = match(combined)
     .with({ status: "pending" }, () => (submittedQuery.length > 0 ? <SearchLoading /> : null))
     .with({ status: "error" }, (q) => (
-      <UserErrorAlert className="mx-auto w-full max-w-2xl" error={q.error} />
+      <div className="mx-auto w-full max-w-2xl">
+        <UserErrorAlert
+          error={q.error}
+          pending={configQuery.isRefetching || indexersQuery.isRefetching}
+          onRetry={() => {
+            if (configQuery.isError) void configQuery.refetch();
+            if (indexersQuery.isError) void indexersQuery.refetch();
+          }}
+        />
+      </div>
     ))
     .with({ status: "success" }, ({ data: [config, indexers] }) => {
       const effective = toChillSettings(config);
@@ -175,7 +183,18 @@ export function SearchPage() {
             description={indexers.length ? "Pick a tracker so we know where to look." : undefined}
             action={
               indexers.length ? (
-                <Button size="sm" onClick={() => setTrackersOpen(true)}>
+                <Button
+                  id={recoveryTriggerId}
+                  size="sm"
+                  onClick={() =>
+                    void router.navigate({
+                      to: ".",
+                      search: true,
+                      hash: true,
+                      ...settingsMask({ section: "trackers", origin: "recovery", depth: 1 }),
+                    })
+                  }
+                >
                   tracker settings
                 </Button>
               ) : (
@@ -287,22 +306,7 @@ export function SearchPage() {
       return (
         <>
           {renderContent}
-          <SettingsModal
-            open={trackersOpen}
-            onOpenChange={setTrackersOpen}
-            title="Trackers"
-            description="choose which trackers to search."
-          >
-            <IndexersSection
-              effective={effective}
-              indexers={indexers}
-              disabled={saveConfigMutation.isPending}
-              persistPatch={(patch) =>
-                saveConfigMutation.mutate((settings) => applyChillSettingsPatch(settings, patch))
-              }
-            />
-          </SettingsModal>
-          {saveConfigMutation.error ? (
+          {!settingsOpen && saveConfigMutation.error ? (
             <UserErrorAlert
               className="mx-auto mt-4 w-full max-w-2xl"
               error={saveConfigMutation.error}

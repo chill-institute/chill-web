@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type RefObject,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, House, X } from "lucide-react";
 
@@ -24,6 +32,9 @@ import {
 } from "./download-folder-picker-model";
 
 type Props = {
+  open?: boolean;
+  nextFocus?: RefObject<HTMLElement | null>;
+  onOpenChange?: (open: boolean) => void;
   initialFolder?: FolderCrumb | null;
   renderTrigger?: (open: boolean) => ReactElement;
   triggerLabel?: string;
@@ -32,13 +43,18 @@ type Props = {
 };
 
 export function DownloadFolderPicker({
+  open: controlledOpen,
+  nextFocus,
+  onOpenChange,
   initialFolder,
   renderTrigger,
   triggerLabel = "change",
   purpose = "download folder",
   onSave,
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
   const [container, setContainer] = useState<HTMLElement | undefined>(undefined);
   const pickerRootRef = useCallback((node: HTMLSpanElement | null) => {
     setContainer(
@@ -47,6 +63,19 @@ export function DownloadFolderPicker({
     );
   }, []);
   const nestedInDrawer = container?.dataset.slot === "drawer-content";
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!container || !controlledOpen) return;
+    function closePicker(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+    window.addEventListener("keydown", closePicker, true);
+    return () => window.removeEventListener("keydown", closePicker, true);
+  }, [container, controlledOpen, setOpen]);
   const trigger = renderTrigger ? (
     renderTrigger(open)
   ) : (
@@ -57,10 +86,21 @@ export function DownloadFolderPicker({
 
   return (
     <span ref={pickerRootRef} className="contents">
-      <Popover modal={nestedInDrawer} open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={trigger} />
+      <Popover
+        modal={nestedInDrawer}
+        open={open}
+        onOpenChange={(next, details) => {
+          if (controlledOpen && !nestedInDrawer && details.reason === "focus-out") {
+            details.cancel();
+            return;
+          }
+          setOpen(next);
+        }}
+      >
+        <PopoverTrigger ref={triggerRef} render={trigger} />
 
         <PopoverContent
+          finalFocus={controlledOpen === undefined ? undefined : triggerRef}
           align={container?.dataset.slot === "dialog-content" ? "end" : "center"}
           aria-label={`choose ${purpose}`}
           size="flush"
@@ -71,6 +111,7 @@ export function DownloadFolderPicker({
           sideOffset={8}
         >
           <PickerBody
+            nextFocus={nestedInDrawer ? undefined : nextFocus}
             key={open ? "open" : "closed"}
             purpose={purpose}
             initialFolder={initialFolder ?? null}
@@ -79,7 +120,6 @@ export function DownloadFolderPicker({
               onSave(folder.id, folder);
               setOpen(false);
             }}
-            onClose={() => setOpen(false)}
           />
 
           <PopoverArrow />
@@ -90,16 +130,16 @@ export function DownloadFolderPicker({
 }
 
 function PickerBody({
+  nextFocus,
   purpose,
   initialFolder,
   open,
-  onClose,
   onSave,
 }: {
+  nextFocus?: RefObject<HTMLElement | null>;
   purpose: string;
   initialFolder: FolderCrumb | null;
   open: boolean;
-  onClose: () => void;
   onSave: (folder: FolderCrumb) => void;
 }) {
   const api = useApi();
@@ -162,7 +202,6 @@ function PickerBody({
           aria-label="Close"
           data-touch-target
           className="text-fg-3 hover-hover:hover:bg-hover hover-hover:hover:text-fg-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app"
-          onClick={onClose}
         >
           <span aria-hidden="true" className="touch-target" />
           <X className="size-3" strokeWidth={1.75} />
@@ -184,6 +223,12 @@ function PickerBody({
         <Button
           aria-label={`Use ${currentFolder.name} as ${purpose}`}
           disabled={folderQuery.status !== "success"}
+          onKeyDown={(event) => {
+            if (event.key === "Tab" && !event.shiftKey && nextFocus?.current) {
+              event.preventDefault();
+              nextFocus.current.focus();
+            }
+          }}
           onClick={() => onSave(currentFolder)}
           size="sm"
         >

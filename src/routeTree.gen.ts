@@ -29,6 +29,9 @@ import { Route as AuthSuccessRouteImport } from './routes/auth/success'
 import { Route as DebugCrashRouteImport } from './routes/debug.crash'
 import { Route as MoviesIndexRouteImport } from './routes/movies/index'
 import { Route as MoviesIdRouteImport } from './routes/movies/$id'
+import { Route as SettingsDownloadFolderRouteImport } from './routes/settings.download-folder'
+import { Route as SettingsSearchRouteImport } from './routes/settings.search'
+import { Route as SettingsTrackersRouteImport } from './routes/settings.trackers'
 import { Route as TvShowsIndexRouteImport } from './routes/tv-shows/index'
 import { Route as TvShowsIdRouteImport } from './routes/tv-shows/$id'
 
@@ -131,6 +134,21 @@ const MoviesIdRoute = MoviesIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => MoviesRouteRoute,
 } as any)
+const SettingsDownloadFolderRoute = SettingsDownloadFolderRouteImport.update({
+  id: '/download-folder',
+  path: '/download-folder',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsSearchRoute = SettingsSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsTrackersRoute = SettingsTrackersRouteImport.update({
+  id: '/trackers',
+  path: '/trackers',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const TvShowsIndexRoute = TvShowsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -147,7 +165,7 @@ export interface FileRoutesByFullPath {
   '/movies': typeof MoviesRouteRouteWithChildren
   '/tv-shows': typeof TvShowsRouteRouteWithChildren
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/stremio': typeof StremioRoute
@@ -161,6 +179,9 @@ export interface FileRoutesByFullPath {
   '/auth/success': typeof AuthSuccessRoute
   '/debug/crash': typeof DebugCrashRoute
   '/movies/$id': typeof MoviesIdRoute
+  '/settings/download-folder': typeof SettingsDownloadFolderRoute
+  '/settings/search': typeof SettingsSearchRoute
+  '/settings/trackers': typeof SettingsTrackersRoute
   '/tv-shows/$id': typeof TvShowsIdRoute
   '/movies/': typeof MoviesIndexRoute
   '/tv-shows/': typeof TvShowsIndexRoute
@@ -168,7 +189,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/stremio': typeof StremioRoute
@@ -182,6 +203,9 @@ export interface FileRoutesByTo {
   '/auth/success': typeof AuthSuccessRoute
   '/debug/crash': typeof DebugCrashRoute
   '/movies/$id': typeof MoviesIdRoute
+  '/settings/download-folder': typeof SettingsDownloadFolderRoute
+  '/settings/search': typeof SettingsSearchRoute
+  '/settings/trackers': typeof SettingsTrackersRoute
   '/tv-shows/$id': typeof TvShowsIdRoute
   '/movies': typeof MoviesIndexRoute
   '/tv-shows': typeof TvShowsIndexRoute
@@ -193,7 +217,7 @@ export interface FileRoutesById {
   '/tv-shows': typeof TvShowsRouteRouteWithChildren
   '/_docs': typeof DocsRouteWithChildren
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/stremio': typeof StremioRoute
@@ -207,6 +231,9 @@ export interface FileRoutesById {
   '/auth/success': typeof AuthSuccessRoute
   '/debug/crash': typeof DebugCrashRoute
   '/movies/$id': typeof MoviesIdRoute
+  '/settings/download-folder': typeof SettingsDownloadFolderRoute
+  '/settings/search': typeof SettingsSearchRoute
+  '/settings/trackers': typeof SettingsTrackersRoute
   '/tv-shows/$id': typeof TvShowsIdRoute
   '/movies/': typeof MoviesIndexRoute
   '/tv-shows/': typeof TvShowsIndexRoute
@@ -232,6 +259,9 @@ export interface FileRouteTypes {
     | '/auth/success'
     | '/debug/crash'
     | '/movies/$id'
+    | '/settings/download-folder'
+    | '/settings/search'
+    | '/settings/trackers'
     | '/tv-shows/$id'
     | '/movies/'
     | '/tv-shows/'
@@ -253,6 +283,9 @@ export interface FileRouteTypes {
     | '/auth/success'
     | '/debug/crash'
     | '/movies/$id'
+    | '/settings/download-folder'
+    | '/settings/search'
+    | '/settings/trackers'
     | '/tv-shows/$id'
     | '/movies'
     | '/tv-shows'
@@ -277,6 +310,9 @@ export interface FileRouteTypes {
     | '/auth/success'
     | '/debug/crash'
     | '/movies/$id'
+    | '/settings/download-folder'
+    | '/settings/search'
+    | '/settings/trackers'
     | '/tv-shows/$id'
     | '/movies/'
     | '/tv-shows/'
@@ -288,7 +324,7 @@ export interface RootRouteChildren {
   TvShowsRouteRoute: typeof TvShowsRouteRouteWithChildren
   DocsRoute: typeof DocsRouteWithChildren
   SearchRoute: typeof SearchRoute
-  SettingsRoute: typeof SettingsRoute
+  SettingsRoute: typeof SettingsRouteWithChildren
   SignInRoute: typeof SignInRoute
   SignOutRoute: typeof SignOutRoute
   StremioRoute: typeof StremioRoute
@@ -442,6 +478,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MoviesIdRouteImport
       parentRoute: typeof MoviesRouteRoute
     }
+    '/settings/download-folder': {
+      id: '/settings/download-folder'
+      path: '/download-folder'
+      fullPath: '/settings/download-folder'
+      preLoaderRoute: typeof SettingsDownloadFolderRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/search': {
+      id: '/settings/search'
+      path: '/search'
+      fullPath: '/settings/search'
+      preLoaderRoute: typeof SettingsSearchRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/trackers': {
+      id: '/settings/trackers'
+      path: '/trackers'
+      fullPath: '/settings/trackers'
+      preLoaderRoute: typeof SettingsTrackersRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/tv-shows/': {
       id: '/tv-shows/'
       path: '/'
@@ -501,13 +558,29 @@ const DocsRouteChildren: DocsRouteChildren = {
 
 const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
 
+interface SettingsRouteChildren {
+  SettingsDownloadFolderRoute: typeof SettingsDownloadFolderRoute
+  SettingsSearchRoute: typeof SettingsSearchRoute
+  SettingsTrackersRoute: typeof SettingsTrackersRoute
+}
+
+const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsDownloadFolderRoute: SettingsDownloadFolderRoute,
+  SettingsSearchRoute: SettingsSearchRoute,
+  SettingsTrackersRoute: SettingsTrackersRoute,
+}
+
+const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
+  SettingsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   MoviesRouteRoute: MoviesRouteRouteWithChildren,
   TvShowsRouteRoute: TvShowsRouteRouteWithChildren,
   DocsRoute: DocsRouteWithChildren,
   SearchRoute: SearchRoute,
-  SettingsRoute: SettingsRoute,
+  SettingsRoute: SettingsRouteWithChildren,
   SignInRoute: SignInRoute,
   SignOutRoute: SignOutRoute,
   StremioRoute: StremioRoute,

@@ -107,6 +107,43 @@ async function setupFastestModeSearch(
 }
 
 test.describe("search page", () => {
+  test("shows a failed tracker save only inside the open search modal", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({ disabledIndexerIds: ["yts", "rarbg"] }),
+        GetDownloadFolder: {},
+        GetUserProfile: {},
+        Search: searchResponse("ubuntu", []),
+      }),
+    );
+    await page.route("**/chill.v4.UserService/SaveUserSettings", (route) =>
+      route.fulfill({
+        status: 503,
+        json: { code: "unavailable", message: "putio provider unavailable" },
+      }),
+    );
+    await page.goto("/search?q=ubuntu");
+    await page.getByRole("button", { name: "tracker settings" }).click();
+    const modal = page.getByRole("dialog", { name: "Settings", exact: true });
+    const tracker = modal.getByRole("checkbox", { name: "YTS", exact: true });
+    await tracker.click();
+    await expect(modal.getByRole("alert")).toContainText("Could not connect to put.io");
+    await expect(page.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
+    await expect(tracker).not.toBeChecked();
+    await expect(tracker).toBeEnabled();
+    await page.route("**/chill.v4.UserService/SaveUserSettings", fulfillSubmittedSettings);
+    await tracker.click();
+    await expect(tracker).toBeChecked();
+    await expect(tracker).toBeEnabled();
+    await expect(modal.getByRole("alert")).toHaveCount(0);
+    await modal.getByRole("button", { name: "Close settings" }).click();
+    await expect(page).toHaveURL("/search?q=ubuntu");
+    await expect(page.getByRole("button", { name: "settings", exact: true })).toBeFocused();
+  });
+
   test("shows search results", async ({ authenticatedPage, mockRpc }) => {
     const results = [
       searchResult({

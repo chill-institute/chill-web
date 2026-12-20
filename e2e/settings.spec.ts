@@ -88,6 +88,73 @@ async function fulfillPutioProviderUnavailable(route: Route) {
 }
 
 test.describe("settings", () => {
+  test("keeps focus in the mobile drawer and returns it to settings", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await mockRpc(baseSettingsMethods());
+    await page.goto("/");
+    const opener = page.getByRole("button", { name: "settings", exact: true });
+    await opener.click();
+    const drawer = page.getByRole("dialog", { name: "Settings", exact: true });
+    await expect(drawer).toBeFocused();
+    const close = drawer.getByRole("button", { name: "Close settings" });
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(drawer.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+  });
+
+  test("keeps the active settings section across 640px in both directions", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await page.setViewportSize({ width: 639, height: 900 });
+    await mockRpc(baseSettingsMethods());
+    await page.goto("/");
+    const opener = page.getByRole("button", { name: "settings", exact: true });
+    await opener.click();
+    const panel = settingsPage(page);
+    await openSearch(page);
+    await page.setViewportSize({ width: 640, height: 900 });
+    await expect(
+      page
+        .locator('[data-slot="dialog-content"]')
+        .getByRole("heading", { name: "Search", exact: true }),
+    ).toBeVisible();
+    await panel.getByRole("button", { name: "Back to settings" }).click();
+    await openTrackers(page);
+    await page.setViewportSize({ width: 639, height: 900 });
+    await expect(
+      page.locator('[data-slot="drawer-content"]').getByRole("checkbox", { name: "All trackers" }),
+    ).toBeVisible();
+    await panel.getByRole("button", { name: "Close settings" }).click();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await expect(folderTrigger(page)).toBeVisible();
+  });
+
+  test("retries failed settings reads without closing the modal", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(baseSettingsMethods());
+    const url = "**/chill.v4.UserService/GetUserSettings";
+    await page.route(url, fulfillPutioProviderUnavailable);
+    await page.goto("/");
+    await page.getByRole("button", { name: "settings", exact: true }).click();
+    const retry = settingsPage(page).getByRole("alert").getByRole("button", { name: "retry" });
+    await expect(retry).toBeVisible();
+    await page.unroute(url, fulfillPutioProviderUnavailable);
+    await retry.click();
+    await expect(folderTrigger(page)).toBeEnabled();
+  });
+
   test("tracker errors leave search preferences usable", async ({
     authenticatedPage: page,
     mockRpc,
@@ -134,6 +201,60 @@ test.describe("settings", () => {
   }
 
   for (const width of [375, 1280]) {
+    test(`Escape closes only the nested folder picker at ${width}px`, async ({
+      authenticatedPage: page,
+      mockRpc,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockRpc(
+        baseSettingsMethods({
+          GetFolder: folderResponse(userFile({ id: 0n, name: "your files" }), []),
+        }),
+      );
+      await page.goto("/");
+      const opener = page.getByRole("button", { name: "settings", exact: true });
+      await opener.click();
+      const trigger = folderTrigger(page);
+      await trigger.click();
+      const save = folderPicker(page).getByRole("button", { name: /^Use .* as download folder/ });
+      await expect(save).toBeEnabled();
+      if (width >= 640) {
+        await save.focus();
+        await page.keyboard.press("Tab");
+        await expect(
+          settingsPage(page).getByRole("combobox", { name: "User-interface theme" }),
+        ).toBeFocused();
+        await expect(folderPicker(page)).toBeVisible();
+      }
+      await page.keyboard.press("Escape");
+      await expect(folderPicker(page)).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(opener).toBeFocused();
+    });
+
+    test(`insets tracker errors and retries in settings at ${width}px`, async ({
+      authenticatedPage: page,
+      mockRpc,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockRpc(baseSettingsMethods());
+      const url = "**/chill.v4.UserService/GetIndexers";
+      await page.route(url, fulfillPutioProviderUnavailable);
+      await page.goto("/");
+      await page.getByRole("button", { name: "settings", exact: true }).click();
+      const panel = settingsPage(page);
+      const alert = panel.getByRole("alert");
+      const box = await stableElementBox(alert);
+      const frame = await stableElementBox(panel);
+      expect(box.x - frame.x).toBeGreaterThanOrEqual(20);
+      expect(frame.x + frame.width - box.x - box.width).toBeGreaterThanOrEqual(20);
+      await page.unroute(url, fulfillPutioProviderUnavailable);
+      await alert.getByRole("button", { name: "retry" }).click();
+      await openTrackers(page);
+      await expect(panel.getByRole("checkbox", { name: "All trackers" })).toBeEnabled();
+    });
+
     test(`aligns the settings folder picker at ${width}px`, async ({
       authenticatedPage: page,
       mockRpc,
@@ -161,7 +282,7 @@ test.describe("settings", () => {
     });
 
     for (const outcome of ["success", "error"] as const) {
-      for (const surface of ["page", "modal"] as const) {
+      for (const surface of ["direct", "gear"] as const) {
         test(`keeps settings sections in place after delayed ${outcome} at ${width}px in ${surface}`, async ({
           authenticatedPage,
           mockRpc,
@@ -188,8 +309,8 @@ test.describe("settings", () => {
             });
           }
           await authenticatedPage.emulateMedia({ reducedMotion: "reduce" });
-          await authenticatedPage.goto(surface === "page" ? "/settings" : "/");
-          if (surface === "modal") {
+          await authenticatedPage.goto(surface === "direct" ? "/settings" : "/");
+          if (surface === "gear") {
             await authenticatedPage.getByRole("button", { name: "settings" }).click();
           }
           const panel = settingsPage(authenticatedPage);
@@ -236,14 +357,12 @@ test.describe("settings", () => {
             ).toHaveCount(0);
             await expect(panel.getByRole("navigation", { name: "contact" })).toHaveCount(0);
           }
-          if (surface === "modal") {
-            if (width >= 1280) {
-              const content = panel.locator("> div").last().locator("> :last-child");
-              await expectNoExcessBottomSpace(panel, content, 25);
-            }
-            await panel.getByRole("button", { name: "Close settings" }).click();
-            await expect(panel).toHaveCount(0);
+          if (width >= 1280) {
+            const content = panel.locator("> div").last().locator("> :last-child");
+            await expectNoExcessBottomSpace(panel, content, 25);
           }
+          await panel.getByRole("button", { name: "Close settings" }).click();
+          await expect(panel).toHaveCount(0);
         });
       }
     }
@@ -385,6 +504,8 @@ test.describe("settings", () => {
     expect(folderRequests).toContain("0");
     expect(folderRequests).toContain("10");
     await expect.poll(() => savedDownloadFolderID).toBe("10");
+    await expect(authenticatedPage).toHaveURL("/settings");
+    await expect(picker).toBeHidden();
   });
 
   test("folder picker can go back from a saved root-id folder alias", async ({
@@ -452,7 +573,6 @@ test.describe("settings", () => {
 
     await authenticatedPage.goto("/settings");
     const trigger = folderTrigger(authenticatedPage);
-    const triggerBox = await trigger.boundingBox();
     await trigger.click();
 
     const picker = folderPicker(authenticatedPage);
@@ -473,12 +593,9 @@ test.describe("settings", () => {
     await expect(picker.getByRole("button", { name: "show parent folders" })).toBeVisible();
     await expect(picker.getByRole("button", { name: "Subs", exact: true })).toBeVisible();
 
-    const pickerBox = await picker.boundingBox();
-    expect(triggerBox).not.toBeNull();
-    expect(pickerBox).not.toBeNull();
-    expect(
-      Math.abs(pickerBox!.x + pickerBox!.width / 2 - (triggerBox!.x + triggerBox!.width / 2)),
-    ).toBeLessThan(16);
+    const triggerBox = await stableElementBox(trigger);
+    const pickerBox = await stableElementBox(picker);
+    expect(pickerBox.x + pickerBox.width).toBeCloseTo(triggerBox.x + triggerBox.width, 0);
   });
 
   test("changing download folder does not keep showing the stale saved folder name", async ({
@@ -1132,7 +1249,7 @@ test.describe("settings", () => {
       .toBe(true);
 
     await authenticatedPage.reload();
-    await openSearch(authenticatedPage);
+    await expect(authenticatedPage).toHaveURL("/settings/search");
     await expect(smartSearch).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
 
     await smartSearch.click();
@@ -1457,7 +1574,7 @@ test.describe("settings", () => {
     await remember.click();
     await expect.poll(() => writes.length).toBe(11);
     await page.reload();
-    await openSearch(page);
+    await expect(page).toHaveURL("/settings/search");
     await expect(remember).toHaveAttribute("aria-checked", "false");
     await expect(panel.getByRole("button", { name: "x265", exact: true })).toHaveAttribute(
       "aria-pressed",

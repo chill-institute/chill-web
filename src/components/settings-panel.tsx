@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { create } from "@bufbuild/protobuf";
 import { ChevronRight, Radio, SlidersHorizontal, SquareTerminal } from "lucide-react";
@@ -28,7 +28,19 @@ const resetSearch = writeSmartSearch(resetChillSettings);
 const rowClass =
   "border-border-faint hover-hover:hover:bg-hover flex min-h-13 w-full cursor-pointer items-center gap-3 border-t px-5 text-left text-sm font-medium disabled:cursor-not-allowed disabled:opacity-70 sm:px-6";
 
-export function SettingsPanel({ onClose }: { onClose?: () => void }) {
+export type SettingsSectionName = "general" | "search" | "trackers" | "download-folder";
+
+type SettingsPanelProps = {
+  onClose: () => void;
+  section: SettingsSectionName;
+  onSectionChange: (section: SettingsSectionName) => void;
+};
+
+export function SettingsPanel({
+  onClose,
+  section: current,
+  onSectionChange: setSection,
+}: SettingsPanelProps) {
   const auth = useAuth();
   const { theme, setTheme, systemDark } = useTheme();
 
@@ -39,9 +51,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
 
   const saveMutation = useSaveSettings();
 
-  const [section, setSection] = useState<"general" | "search" | "trackers">("general");
+  const folderOpen = current === "download-folder";
+  const section = folderOpen ? "general" : current;
   const previous = useRef(section);
   const back = useRef<HTMLButtonElement>(null);
+  const themeSelect = useRef<HTMLSelectElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   const trackersButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -83,13 +97,26 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
       <div className="bg-surface text-fg-1 flex min-h-0 flex-1 flex-col overflow-hidden">
         <SettingsHeader title="Settings" onClose={onClose} />
         <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
-          <UserErrorAlert error={configQuery.error} />
+          <UserErrorAlert
+            error={configQuery.error}
+            pending={configQuery.isFetching}
+            onRetry={() => void configQuery.refetch()}
+          />
         </div>
       </div>
     );
   }
 
   const effective = toChillSettings(configQuery.data ?? create(UserSettingsSchema));
+  const trackerError = indexersQuery.error ? (
+    <div className="px-5 pb-4 sm:px-6">
+      <UserErrorAlert
+        error={indexersQuery.error}
+        pending={indexersQuery.isFetching}
+        onRetry={() => void indexersQuery.refetch()}
+      />
+    </div>
+  ) : null;
   const trackers = indexersQuery.data ?? [];
   const selected = trackers.filter(({ id }) => !effective.disabledIndexerIds.includes(id)).length;
   const title = section === "search" ? "Search" : section === "trackers" ? "Trackers" : "Settings";
@@ -115,10 +142,18 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
                 <DownloadFolderSection
                   effective={effective}
                   downloadFolderQuery={downloadFolderQuery}
+                  open={folderOpen && !disabled}
+                  nextFocus={themeSelect}
+                  onOpenChange={(open) => setSection(open ? "download-folder" : "general")}
                   persistPatch={persistPatch}
                 />
                 <div className="sm:col-span-2">
-                  <ThemeSection theme={theme} setTheme={setTheme} systemDark={systemDark} />
+                  <ThemeSection
+                    selectRef={themeSelect}
+                    theme={theme}
+                    setTheme={setTheme}
+                    systemDark={systemDark}
+                  />
                 </div>
               </div>
               <button
@@ -149,9 +184,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
                 <ChevronRight className="text-fg-2 size-4 shrink-0" aria-hidden="true" />
               </button>
             </fieldset>
-            {indexersQuery.error ? (
-              <UserErrorAlert className="mx-5 mb-4 sm:mx-6" error={indexersQuery.error} />
-            ) : null}
+            {trackerError}
             <Link to="/auth/chilly-token" className={rowClass}>
               <SquareTerminal className="text-fg-2 size-4 shrink-0" aria-hidden="true" />
               <span className="flex-1 text-left">Connect to chilly CLI &amp; MCP</span>
@@ -186,9 +219,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
           </fieldset>
         ) : (
           <fieldset disabled={trackersDisabled} className="m-0 flex min-w-0 flex-col border-0 p-0">
-            {indexersQuery.error ? (
-              <UserErrorAlert error={indexersQuery.error} />
-            ) : (
+            {trackerError ?? (
               <IndexersSection
                 effective={effective}
                 indexers={trackers}

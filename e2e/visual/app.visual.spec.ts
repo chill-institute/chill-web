@@ -326,7 +326,10 @@ test("movies catalog error", async ({ authenticatedPage, mockRpc }) => {
   await expect(
     authenticatedPage.getByText("Service temporarily unavailable. Please try again shortly."),
   ).toBeVisible({ timeout: 5000 });
-  await expect(authenticatedPage).toHaveScreenshot("movies-catalog-error.png", visualOptions);
+  await expect(authenticatedPage).toHaveScreenshot("movies-catalog-error.png", {
+    ...pagePanelOptions,
+    fullPage: true,
+  });
 });
 
 test("movie detail modal", async ({ authenticatedPage, mockRpc }) => {
@@ -430,7 +433,7 @@ test("movie detail modal search error", async ({ authenticatedPage, mockRpc }) =
   await expect(
     dialog.getByText("Service temporarily unavailable. Please try again shortly."),
   ).toBeVisible({ timeout: 5000 });
-  await expect(dialog).toHaveScreenshot("movie-detail-modal-search-error.png", panelVisualOptions);
+  await expect(dialog).toHaveScreenshot("movie-detail-modal-search-error.png", pagePanelOptions);
 });
 
 test("tv show detail modal loading", async ({ authenticatedPage, mockRpc }) => {
@@ -554,7 +557,7 @@ test("tv show detail modal error", async ({ authenticatedPage, mockRpc }) => {
   await expect(
     dialog.getByText("Service temporarily unavailable. Please try again shortly."),
   ).toBeVisible({ timeout: 5000 });
-  await expect(dialog).toHaveScreenshot("tv-show-detail-modal-error.png", visualOptions);
+  await expect(dialog).toHaveScreenshot("tv-show-detail-modal-error.png", pagePanelOptions);
 });
 
 test("search loading", async ({ authenticatedPage, mockRpc }) => {
@@ -710,7 +713,7 @@ test("settings provider error", async ({ authenticatedPage, mockRpc }) => {
   ).toBeVisible({ timeout: 5000 });
   await expect(authenticatedPage.locator('[data-page="settings"]')).toHaveScreenshot(
     "settings-provider-error.png",
-    panelVisualOptions,
+    pagePanelOptions,
   );
 });
 

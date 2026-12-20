@@ -1,26 +1,39 @@
+import type { RefObject } from "react";
 import { Folder } from "lucide-react";
 import { match } from "ts-pattern";
 
-import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { DownloadFolderPicker } from "@/auth/components/download-folder-picker";
 import { SettingsSection } from "@/ui/components/settings-section";
 import { Skeleton } from "@/ui/components/ui/skeleton";
 import type { ChillSettings } from "@/lib/types";
 
+import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import type { DownloadFolderQuery, PersistPatch } from "./types";
 
 function DownloadFolderSection({
   effective,
   downloadFolderQuery,
   persistPatch,
+  open,
+  onOpenChange,
+  nextFocus,
 }: {
   effective: ChillSettings;
   downloadFolderQuery: DownloadFolderQuery;
   persistPatch: PersistPatch;
+  open: boolean;
+  nextFocus: RefObject<HTMLElement | null>;
+  onOpenChange: (open: boolean) => void;
 }) {
   const content = match(downloadFolderQuery)
     .with({ status: "pending" }, () => <Skeleton className="h-9 w-full" />)
-    .with({ status: "error" }, (query) => <UserErrorAlert error={query.error} />)
+    .with({ status: "error" }, (query) => (
+      <UserErrorAlert
+        error={query.error}
+        pending={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
+    ))
     .with({ status: "success" }, (dq) => {
       const hasMatchingFolder =
         effective.download.folderId === undefined ||
@@ -34,6 +47,9 @@ function DownloadFolderSection({
       return (
         <DownloadFolderPicker
           initialFolder={dq.data.folder}
+          open={open}
+          nextFocus={nextFocus}
+          onOpenChange={onOpenChange}
           onSave={(id) => persistPatch({ download: { folderId: id } })}
           renderTrigger={(open) => (
             <button

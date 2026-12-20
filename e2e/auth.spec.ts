@@ -128,7 +128,9 @@ test.describe("sign-in page", () => {
 
     await expect(authenticatedPage.getByText("something went sideways")).toBeVisible();
     await authenticatedPage.goto("/settings");
-    await expect(authenticatedPage.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(
+      authenticatedPage.getByRole("heading", { name: "Settings", level: 3 }),
+    ).toBeVisible();
   });
 
   test("retrying a public sign-in error URL preserves an existing session", async ({
@@ -146,7 +148,9 @@ test.describe("sign-in page", () => {
     await requestPromise;
 
     await authenticatedPage.goto("/settings");
-    await expect(authenticatedPage.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(
+      authenticatedPage.getByRole("heading", { name: "Settings", level: 3 }),
+    ).toBeVisible();
   });
 
   test("auth success returns to a stored search callback without router URL errors", async ({
@@ -254,7 +258,9 @@ test.describe("sign-in page", () => {
     await authenticatedPage.goto(`${successURL}#auth_token=retry-token`);
 
     await authenticatedPage.waitForURL("**/settings");
-    await expect(authenticatedPage.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(
+      authenticatedPage.getByRole("heading", { name: "Settings", level: 3 }),
+    ).toBeVisible();
     await expect
       .poll(() => authenticatedPage.evaluate(() => window.localStorage.getItem("chill.auth_token")))
       .toBe("retry-token");
@@ -378,7 +384,7 @@ test("blocked sign-in storage keeps the destination for retry", async ({
   await page.evaluate(() => sessionStorage.removeItem("block-write"));
   await page.getByRole("button", { name: "try again" }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings", level: 3 })).toBeVisible();
   expect(attempts).toBe(2);
   expect(await page.evaluate(() => sessionStorage.getItem("chill.auth_callback"))).toBeNull();
 });

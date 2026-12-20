@@ -1,4 +1,10 @@
-import type { ComponentProps, ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "./ui/drawer";
@@ -8,6 +14,7 @@ type ResponsiveModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   description?: string;
   desktopContentClassName?: string;
   desktopContentVariant?: ComponentProps<typeof DialogContent>["variant"];
@@ -27,6 +34,7 @@ export function ResponsiveModal({
   open,
   onOpenChange,
   title,
+  returnFocusRef,
   description,
   desktopContentClassName,
   desktopContentVariant,
@@ -39,10 +47,18 @@ export function ResponsiveModal({
 }: ResponsiveModalProps) {
   const isDesktop = useIsDesktop();
 
+  const isOpen = useRef(open);
+  useLayoutEffect(() => {
+    isOpen.current = open;
+  }, [open]);
+
   if (isDesktop) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
+          finalFocus={
+            returnFocusRef ? () => (isOpen.current ? false : returnFocusRef.current) : undefined
+          }
           showCloseButton={showCloseButton}
           variant={desktopContentVariant}
           className={desktopContentClassName}
@@ -66,6 +82,16 @@ export function ResponsiveModal({
       shouldScaleBackground={drawerProps?.shouldScaleBackground ?? false}
     >
       <DrawerContent
+        onOpenAutoFocus={(event) => {
+          if (!returnFocusRef || !(event.target instanceof HTMLElement)) return;
+          event.preventDefault();
+          event.target.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusRef) return;
+          event.preventDefault();
+          if (!isOpen.current) returnFocusRef.current?.focus({ preventScroll: true });
+        }}
         onEscapeKeyDown={drawerProps?.onEscapeKeyDown}
         variant={drawerContentVariant}
         className={drawerContentClassName}
