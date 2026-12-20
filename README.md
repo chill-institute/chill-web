@@ -15,7 +15,8 @@ pnpm exec vp run dev
 
 ## Read
 
-- [About, privacy, and help](./docs/about.md)
+- [About the institute](https://github.com/chill-institute/.github/blob/main/VISION.md)
+- [Privacy and help](./docs/about.md)
 - [Design system](./DESIGN.md)
 - [Architecture](./docs/architecture.md)
 - [Deployment](./docs/deployment.md)

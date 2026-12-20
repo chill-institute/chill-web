@@ -7,6 +7,15 @@ import {
   userSettings,
 } from "./support/seeds";
 
+test("about links to the institute vision", async ({ authenticatedPage: page, mockRpc }) => {
+  await mockRpc({ GetUserSettings: userSettings(), ListBinges: bingesResponse([]) });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "about", exact: true })).toHaveAttribute(
+    "href",
+    "https://github.com/chill-institute/.github/blob/main/VISION.md",
+  );
+});
+
 test.describe("primary navigation", () => {
   test.use({ contextOptions: { hasTouch: true, isMobile: true } });
 

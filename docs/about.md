@@ -1,4 +1,6 @@
-# About chill.institute
+# Privacy and help
+
+[About the institute](https://github.com/chill-institute/.github/blob/main/VISION.md)
 
 [chill.institute](https://chill.institute) is an independently maintained
 companion for searching releases, browsing movies and TV shows, and sending a
