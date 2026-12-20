@@ -5,14 +5,9 @@ import { useApi } from "@/auth/api-context";
 import { useAuth } from "@/auth/auth";
 import { isIgnorableAbortError } from "@/auth/errors";
 import { searchResultKey } from "@/lib/search";
+import type { TrackerOutcome } from "@/lib/trackers";
 import type { SearchResult, UserIndexer } from "@/lib/types";
 import { SEARCH_QUERY_KEY } from "@/queries/keys";
-
-type TrackerOutcome = {
-  id: string;
-  failed: boolean;
-  count: number;
-};
 
 const lastSearchKey = ["last-search-trackers"] as const;
 
@@ -32,14 +27,24 @@ function useSearchQueries(query: string, enabledIndexers: UserIndexer[], generat
       enabled: auth.isAuthenticated && query.length > 0,
     })),
     combine: (queries) => {
-      const trackers = queries.map<TrackerOutcome>((q, index) => ({
-        id: enabledIndexers[index].id,
-        failed:
-          (q.error !== null && !isIgnorableAbortError(q.error)) ||
-          !!q.data?.indexerStats.some((stat) => stat.error.trim() !== ""),
-        count: q.data?.results.length ?? 0,
-      }));
       const pendingCount = queries.filter((q) => q.isLoading).length;
+      const resolvedCount = queries.length - pendingCount;
+      const trackers = queries.map<TrackerOutcome>((q, index) => {
+        const indexer = enabledIndexers[index];
+        const stat =
+          q.data?.indexerStats.find((item) => item.id === indexer.id) ?? q.data?.indexerStats[0];
+        const pending = q.isLoading;
+        return {
+          id: indexer.id,
+          failed:
+            (q.error !== null && !isIgnorableAbortError(q.error)) ||
+            !!q.data?.indexerStats.some((item) => item.error.trim() !== ""),
+          count: q.data?.results.length ?? 0,
+          ...(stat && stat.elapsedMs > 0 ? { elapsedMs: stat.elapsedMs } : {}),
+          pending,
+          late: pending && resolvedCount > 0,
+        };
+      });
       const nonEmptyResolvedCount = queries.filter(
         (q) => !q.isLoading && (q.data?.results?.length ?? 0) > 0,
       ).length;

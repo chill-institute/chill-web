@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, getRouteApi, useRouter, useLocation } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -7,6 +7,7 @@ import { match } from "ts-pattern";
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
+import { SearchTrackerModal } from "@/components/search-tracker-modal";
 import { recoveryTriggerId, settingsMask } from "@/components/shell-settings-menu";
 import { Button } from "@/ui/components/ui/button";
 import { QuickFilters } from "@/components/quick-filters";
@@ -19,7 +20,9 @@ import { useFastestMode } from "@/hooks/use-fastest-mode";
 import { useGroupReleases } from "@/hooks/use-group-releases";
 import { useSearchFilters } from "@/hooks/use-search-filters";
 import { defaultSortDirection, formatSearchResults, normalizeQuery } from "@/lib/search";
+import { isSearchRedesignEnabled } from "@/lib/search-mode";
 import {
+  applyChillSettingsPatch,
   SearchResultDisplayBehavior,
   SortDirection,
   toChillSettings,
@@ -27,7 +30,7 @@ import {
 } from "@/lib/types";
 import { combineQueries } from "@/queries/combine";
 import { useIndexersQuery } from "@/queries/indexers";
-import { useSearchQueries } from "@/queries/search";
+import { useLastSearchTrackers, useSearchQueries } from "@/queries/search";
 import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
 import { useSettingsQuery } from "@/queries/settings";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
@@ -44,6 +47,10 @@ export function SearchPage() {
 
   const configQuery = useSettingsQuery();
   const indexersQuery = useIndexersQuery();
+  const lastSearch = useLastSearchTrackers();
+  const redesigned = isSearchRedesignEnabled(configQuery.data);
+  const [trackerModalOpen, setTrackerModalOpen] = useState(false);
+  const trackerReturnFocus = useRef<HTMLElement | null>(null);
   const {
     filters,
     settings: appSettings,
@@ -186,14 +193,19 @@ export function SearchPage() {
                 <Button
                   id={recoveryTriggerId}
                   size="sm"
-                  onClick={() =>
+                  onClick={(event) => {
+                    if (redesigned) {
+                      trackerReturnFocus.current = event.currentTarget;
+                      setTrackerModalOpen(true);
+                      return;
+                    }
                     void router.navigate({
                       to: ".",
                       search: true,
                       hash: true,
                       ...settingsMask({ section: "trackers", origin: "recovery", depth: 1 }),
-                    })
-                  }
+                    });
+                  }}
                 >
                   tracker settings
                 </Button>
@@ -306,6 +318,26 @@ export function SearchPage() {
       return (
         <>
           {renderContent}
+          <SearchTrackerModal
+            settings={configQuery.data}
+            open={trackerModalOpen}
+            onOpenChange={setTrackerModalOpen}
+            returnFocusRef={trackerReturnFocus}
+            indexers={indexers}
+            disabledIndexerIds={effective.disabledIndexerIds}
+            onChange={(disabledIndexerIds) => {
+              saveConfigMutation.mutate((settings) =>
+                applyChillSettingsPatch(settings, { disabledIndexerIds }),
+              );
+            }}
+            disabled={saveConfigMutation.isPending}
+            lastSearch={lastSearch}
+            liveTrackers={
+              submittedQuery.length > 0 && enabledIndexers.length > 0
+                ? searchState.trackers
+                : undefined
+            }
+          />
           {!settingsOpen && saveConfigMutation.error ? (
             <UserErrorAlert
               className="mx-auto mt-4 w-full max-w-2xl"
@@ -325,6 +357,19 @@ export function SearchPage() {
         aria-busy={combined.status === "pending"}
       >
         <h1 className="sr-only">Search results</h1>
+        {redesigned ? (
+          <div className="flex justify-end lg:px-2.5">
+            <Button
+              size="sm"
+              onClick={(event) => {
+                trackerReturnFocus.current = event.currentTarget;
+                setTrackerModalOpen(true);
+              }}
+            >
+              trackers
+            </Button>
+          </div>
+        ) : null}
         {submittedQuery.length > 0 ? (
           <QuickFilters
             className="lg:px-2.5"
