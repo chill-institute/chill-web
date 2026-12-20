@@ -3,9 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { Avatar, AvatarFallback, AvatarImage } from "@/ui/components/ui/avatar";
 import { SettingsSection } from "@/ui/components/settings-section";
 
-import type { ProfileQuery } from "./types";
+import { useProfileQuery } from "@/auth/queries/profile";
 
-function AccountSection({ profileQuery }: { profileQuery: ProfileQuery }) {
+function AccountSection() {
+  const profileQuery = useProfileQuery();
   return (
     <SettingsSection title="Signed in as">
       <div className="border-border-strong bg-surface flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 dark:bg-surface-2/30">

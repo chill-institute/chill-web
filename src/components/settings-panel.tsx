@@ -8,9 +8,7 @@ import { useAuth } from "@/auth/auth";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { useSettingsQuery, useSaveSettings } from "@/queries/settings";
 import { writeSmartSearch } from "@/queries/settings-mutation";
-import { useDownloadFolderQuery } from "@/auth/queries/download-folder";
 import { useIndexersQuery } from "@/queries/indexers";
-import { useProfileQuery } from "@/auth/queries/profile";
 import { useTheme } from "@/ui/hooks/use-theme";
 import { applyChillSettingsPatch, resetChillSettings, toChillSettings } from "@/lib/types";
 import { Button } from "@/ui/components/ui/button";
@@ -46,8 +44,6 @@ export function SettingsPanel({
 
   const configQuery = useSettingsQuery();
   const indexersQuery = useIndexersQuery();
-  const profileQuery = useProfileQuery();
-  const downloadFolderQuery = useDownloadFolderQuery();
 
   const saveMutation = useSaveSettings();
 
@@ -138,10 +134,9 @@ export function SettingsPanel({
           <>
             <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col border-0 p-0">
               <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-6">
-                <AccountSection profileQuery={profileQuery} />
+                <AccountSection />
                 <DownloadFolderSection
                   effective={effective}
-                  downloadFolderQuery={downloadFolderQuery}
                   open={folderOpen && !disabled}
                   nextFocus={themeSelect}
                   onOpenChange={(open) => setSection(open ? "download-folder" : "general")}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Settings } from "lucide-react";
 
@@ -46,6 +46,8 @@ export function ShellSettingsMenu() {
         : undefined;
     },
   });
+  const [section, setSection] = useState<SettingsSectionName>("general");
+  if (entry && entry.section !== section) setSection(entry.section);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -102,11 +104,7 @@ export function ShellSettingsMenu() {
         <Settings aria-hidden="true" />
       </IconButton>
       <SettingsModal open={!!entry} returnFocusRef={returnFocus} onClose={close}>
-        <SettingsPanel
-          onClose={close}
-          section={entry?.section ?? "general"}
-          onSectionChange={changeSection}
-        />
+        <SettingsPanel onClose={close} section={section} onSectionChange={changeSection} />
       </SettingsModal>
     </>
   );

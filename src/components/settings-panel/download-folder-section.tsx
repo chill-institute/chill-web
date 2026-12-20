@@ -8,23 +8,23 @@ import { Skeleton } from "@/ui/components/ui/skeleton";
 import type { ChillSettings } from "@/lib/types";
 
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
-import type { DownloadFolderQuery, PersistPatch } from "./types";
+import { useDownloadFolderQuery } from "@/auth/queries/download-folder";
+import type { PersistPatch } from "./types";
 
 function DownloadFolderSection({
   effective,
-  downloadFolderQuery,
   persistPatch,
   open,
   onOpenChange,
   nextFocus,
 }: {
   effective: ChillSettings;
-  downloadFolderQuery: DownloadFolderQuery;
   persistPatch: PersistPatch;
   open: boolean;
   nextFocus: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
 }) {
+  const downloadFolderQuery = useDownloadFolderQuery();
   const content = match(downloadFolderQuery)
     .with({ status: "pending" }, () => <Skeleton className="h-9 w-full" />)
     .with({ status: "error" }, (query) => (
