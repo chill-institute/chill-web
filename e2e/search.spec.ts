@@ -1460,4 +1460,94 @@ test.describe("search page", () => {
     heldSaves.shift()?.();
     await expect.poll(() => streamRequests).toBe(2);
   });
+  test("shows loading while cached classic settings refresh", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    const heldSettings: Array<() => void> = [];
+    await mockRpc(
+      defaultMethods({
+        GetIndexers: indexersResponse([indexer({ id: "yts", name: "YTS" })]),
+      }),
+    );
+    await authenticatedPage.addInitScript(
+      (cached) => {
+        window.localStorage.setItem("chill.user-settings.v1", cached);
+      },
+      cachedUserSettings({ searchRedesign: false }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
+      await new Promise<void>((resolve) => heldSettings.push(resolve));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(userSettings({ searchRedesign: false })),
+      });
+    });
+    await authenticatedPage.route("**/chill.v4.UserService/Search", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(
+          searchResponse("ubuntu", [
+            searchResult({
+              id: "classic",
+              title: "Classic Loaded",
+              indexer: "yts",
+              source: "YTS",
+            }),
+          ]),
+        ),
+      }),
+    );
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect.poll(() => heldSettings.length).toBeGreaterThan(0);
+    const search = authenticatedPage.locator('[data-page="search"]');
+    await expect(search.getByRole("status")).toHaveText("Loading search results…");
+    await expect(authenticatedPage.getByText("Well, we found absolutely nothing.")).toBeHidden();
+
+    heldSettings.shift()?.();
+    await expect(authenticatedPage.getByText("Classic Loaded")).toBeVisible();
+    await expect(search.getByRole("status")).toHaveCount(0);
+  });
+
+  test("uses tracker edits from settings after a tracker modal toggle", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    let streamRequests = 0;
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({ searchRedesign: true }),
+        GetDownloadFolder: {},
+        GetUserProfile: {},
+      }),
+    );
+    await authenticatedPage.route(
+      "**/chill.v4.UserService/SaveUserSettings",
+      fulfillSubmittedSettings,
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamRequests += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody([startedEvent(1, ["yts", "rarbg"]), doneEvent(2)]),
+      });
+    });
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect.poll(() => streamRequests).toBe(1);
+    await authenticatedPage.getByRole("button", { name: "trackers" }).click();
+    await authenticatedPage.getByRole("checkbox", { name: "RARBG", exact: true }).click();
+    await authenticatedPage.getByRole("button", { name: "Done" }).click();
+    await expect.poll(() => streamRequests).toBe(2);
+
+    await authenticatedPage.getByRole("button", { name: "settings", exact: true }).click();
+    const settings = authenticatedPage.locator('[data-page="settings"]');
+    await settings.getByRole("button", { name: /^Manage trackers/ }).click();
+    await settings.getByRole("checkbox", { name: "RARBG", exact: true }).click();
+    await expect.poll(() => streamRequests).toBe(3);
+  });
 });
