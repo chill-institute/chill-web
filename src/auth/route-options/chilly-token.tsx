@@ -27,6 +27,7 @@ function ChillyTokenPage() {
 
   return (
     <AuthPage
+      logoHref="/"
       title="Get your chilly token!"
       description="Connect the chilly CLI, the MCP server, or your own scripts to this account."
     >
@@ -68,7 +69,7 @@ function ChillyTokenPage() {
               {revealed ? <EyeOff data-icon="inline-start" /> : <Eye data-icon="inline-start" />}
               <span>{revealed ? "hide" : "show"}</span>
             </Button>
-            <CopyButton value={auth.authToken} className="shrink-0" />
+            <CopyButton subject="token" value={auth.authToken} className="shrink-0" />
           </div>
         </Field>
       </FieldGroup>

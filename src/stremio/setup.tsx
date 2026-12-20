@@ -85,6 +85,8 @@ function StremioSetup({ token }: { token: string }) {
 
   return (
     <AuthPage
+      logoHref="/"
+      contentClassName="translate-y-0"
       title="Watch with Stremio"
       description="Browse, pick releases, download to put.io and play, all inside Stremio."
     >

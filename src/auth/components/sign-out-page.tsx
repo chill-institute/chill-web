@@ -24,11 +24,8 @@ export function SignOutPage() {
   });
 
   return (
-    <AuthPage title="signing you out">
-      <div className="text-fg-2 flex items-center gap-2 text-sm">
-        <Loader className="motion-safe:animate-spin" />
-        <span>clearing your session…</span>
-      </div>
+    <AuthPage title="Signing you out…">
+      <Loader aria-hidden="true" className="text-fg-2 self-center motion-safe:animate-spin" />
     </AuthPage>
   );
 }

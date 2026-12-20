@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 
 type CopyButtonProps = {
   value: string;
+  subject?: "link" | "token";
   variant?: "stamp" | "icon";
   className?: string;
 };
@@ -26,15 +27,17 @@ async function copyText(value: string): Promise<boolean> {
     textarea.style.opacity = "0";
     document.body.appendChild(textarea);
     textarea.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(textarea);
-    return ok;
+    try {
+      return document.execCommand("copy");
+    } finally {
+      textarea.remove();
+    }
   } catch {
     return false;
   }
 }
 
-function CopyButton({ value, variant = "stamp", className }: CopyButtonProps) {
+function CopyButton({ value, subject = "link", variant = "stamp", className }: CopyButtonProps) {
   const [state, setState] = useState<"idle" | "copied" | "error">("idle");
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -47,6 +50,8 @@ function CopyButton({ value, variant = "stamp", className }: CopyButtonProps) {
     resetTimerRef.current = setTimeout(() => setState("idle"), 2000);
   };
 
+  const action = state === "copied" ? "Copied" : state === "error" ? "Failed to copy" : "Copy";
+  const label = `${action} ${subject}`;
   const icon =
     state === "copied" ? <ClipboardCheck /> : state === "error" ? <ClipboardX /> : <Clipboard />;
 
@@ -61,10 +66,8 @@ function CopyButton({ value, variant = "stamp", className }: CopyButtonProps) {
         setState((await copyText(value)) ? "copied" : "error");
         scheduleReset();
       }}
-      aria-label={
-        state === "copied" ? "Copied link" : state === "error" ? "Failed to copy link" : "Copy link"
-      }
-      title={state === "copied" ? "copied" : state === "error" ? "failed to copy" : "copy link"}
+      aria-label={label}
+      title={label.toLowerCase()}
     >
       <span key={state} className="animate-feedback-in flex items-center justify-center">
         {icon}

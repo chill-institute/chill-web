@@ -84,7 +84,10 @@ function SearchResultRowLoading() {
 export function SearchLoading() {
   return (
     <>
-      <div className="mx-auto hidden w-full max-w-7xl lg:block">
+      <span role="status" className="sr-only">
+        Loading search results…
+      </span>
+      <div aria-hidden="true" className="mx-auto hidden w-full max-w-7xl lg:block">
         <table className="w-full min-w-full border-collapse">
           <SearchResultTableHeaderLoading />
           <tbody>
@@ -95,7 +98,11 @@ export function SearchLoading() {
         </table>
       </div>
 
-      <ul className="m-0 list-none p-0 lg:hidden" aria-label="Loading search results">
+      <ul
+        aria-hidden="true"
+        className="m-0 list-none p-0 lg:hidden"
+        aria-label="Loading search results"
+      >
         {CARD_SKELETON_SLOTS.map((slot) => (
           <li key={slot}>
             <SearchResultCardLoading />

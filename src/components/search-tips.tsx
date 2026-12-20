@@ -18,7 +18,7 @@ export function SearchTips() {
     <Popover>
       <PopoverTrigger
         openOnHover
-        className="text-fg-3 hover:text-fg-1 inline-flex cursor-default items-center gap-1 text-xs"
+        className="text-fg-3 hover:text-fg-1 -my-3 inline-flex cursor-pointer items-center gap-1 px-2 py-3 text-xs"
       >
         <CircleHelp aria-hidden="true" className="size-3.5" />
         search tips
