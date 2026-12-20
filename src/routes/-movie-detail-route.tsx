@@ -5,6 +5,7 @@ import { useMoviesQuery } from "@/catalog/queries/movies";
 import { useSettingsQuery } from "@/catalog/queries/settings";
 import { toCatalogAppSettings } from "@/catalog/lib/types";
 import { NotFoundScreen } from "@/ui/components/not-found-screen";
+import { useCatalogClose } from "@/routes/-catalog-history";
 
 const routeApi = getRouteApi("/movies/$id");
 
@@ -23,7 +24,12 @@ function MovieDetailRoute() {
     source: activeSource,
   });
 
-  const close = () => void navigate({ to: "/movies", search: (prev) => prev });
+  const close = useCatalogClose(
+    "/movies",
+    id,
+    () =>
+      void navigate({ to: "/movies", search: { source, sort }, replace: true, resetScroll: false }),
+  );
 
   if (configQuery.status !== "success" || moviesQuery.status !== "success") return null;
   if (moviesQuery.data.source !== activeSource) return null;

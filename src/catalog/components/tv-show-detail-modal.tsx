@@ -6,7 +6,7 @@ import { AddTransferButton } from "@/auth/components/add-transfer-button";
 import { TVShowStatusBadge } from "@/catalog/components/tv-show-status-badge";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/components/ui/tabs";
 import { Button } from "@/ui/components/ui/button";
-import { UserErrorAlert } from "@/auth/components/user-error-alert";
+import { CatalogReadError } from "@/catalog/components/catalog-read-error";
 import { Skeleton } from "@/ui/components/ui/skeleton";
 import { cn } from "@/ui/lib/cn";
 import { useIsDesktop } from "@/ui/hooks/use-is-desktop";
@@ -177,7 +177,7 @@ function TvShowDetailContent({
       </DetailModalHeader>
 
       <DetailModalBody>
-        {detailQuery.status === "error" ? <UserErrorAlert error={detailQuery.error} /> : null}
+        {detailQuery.status === "error" ? <CatalogReadError query={detailQuery} /> : null}
 
         <div
           className={cn(
@@ -273,7 +273,7 @@ function TvShowDetailContent({
           {detailQuery.isSuccess && !resolvedSeasonNumber ? (
             <p className="text-fg-3 text-sm">No seasons available.</p>
           ) : seasonQuery.status === "error" ? (
-            <UserErrorAlert error={seasonQuery.error} />
+            <CatalogReadError query={seasonQuery} />
           ) : seasonQuery.isPending && !detailQuery.isError ? (
             <div className="border-border-soft bg-surface-2 overflow-hidden rounded border">
               {EPISODE_SKELETON_SLOTS.map((slot) => (
@@ -343,7 +343,7 @@ function TvShowDetailContent({
             </div>
           )}
           {downloadsQuery.status === "error" ? (
-            <UserErrorAlert className="mt-3" error={downloadsQuery.error} />
+            <CatalogReadError className="mt-3" query={downloadsQuery} />
           ) : null}
         </div>
       </DetailModalBody>

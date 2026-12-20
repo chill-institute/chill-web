@@ -45,9 +45,12 @@ export function AddTransferButton({
   });
   const failure = status === "error" ? transferFailure(error) : null;
 
+  const unknown = failure?.kind === "unknown";
+  const coolingDown = status === "error" && !viewInPutio;
   const iconOnly = typeof children !== "string";
   const phase = viewInPutio ? "view" : status;
   const { icon, text } = (() => {
+    if (viewInPutio && unknown) return { icon: <ExternalLink />, text: "check transfers" };
     if (viewInPutio)
       return { icon: <ExternalLink className="text-success" />, text: "see in put.io" };
     if (status === "pending") return { icon: <Spinner />, text: "sending" };
@@ -60,11 +63,14 @@ export function AddTransferButton({
       };
     return { icon: null, text: children };
   })();
-  const accessibleLabel = failure
-    ? failure.message
-    : typeof text === "string"
-      ? text
-      : (ariaLabel ?? "send to put.io");
+  const accessibleLabel =
+    viewInPutio && unknown
+      ? "check transfers in put.io"
+      : failure
+        ? failure.message
+        : typeof text === "string"
+          ? text
+          : (ariaLabel ?? "send to put.io");
 
   function sendOrOpenTransfer() {
     if (viewInPutio) {
@@ -78,8 +84,11 @@ export function AddTransferButton({
       onSuccess: () => {
         timer.current = setTimeout(() => setViewInPutio(true), 1000);
       },
-      onError: () => {
-        timer.current = setTimeout(reset, 3000);
+      onError: (cause) => {
+        timer.current = setTimeout(
+          transferFailure(cause).kind === "unknown" ? () => setViewInPutio(true) : reset,
+          3000,
+        );
       },
     });
   }
@@ -89,10 +98,11 @@ export function AddTransferButton({
       ref={button}
       type="button"
       className={className}
-      disabled={status === "pending"}
-      focusableWhenDisabled={status === "pending"}
+      disabled={status === "pending" || coolingDown}
+      focusableWhenDisabled={status === "pending" || coolingDown}
       onClick={sendOrOpenTransfer}
       aria-label={accessibleLabel}
+      title={viewInPutio && unknown ? accessibleLabel : undefined}
       aria-live="polite"
     >
       <span className="grid items-center justify-items-center">

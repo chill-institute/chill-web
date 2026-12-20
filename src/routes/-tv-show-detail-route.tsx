@@ -7,6 +7,7 @@ import { TvShowDetailModal } from "@/catalog/components/tv-show-detail-modal";
 import { useTVShowDetailQuery, useTVShowsQuery } from "@/catalog/queries/tv-shows";
 import { useSettingsQuery } from "@/catalog/queries/settings";
 import { NotFoundScreen } from "@/ui/components/not-found-screen";
+import { useCatalogClose } from "@/routes/-catalog-history";
 
 const routeApi = getRouteApi("/tv-shows/$id");
 
@@ -24,12 +25,24 @@ function TVShowDetailRoute() {
   });
   const detailQuery = useTVShowDetailQuery({ imdbId: id });
 
-  const close = () => void navigate({ to: "/tv-shows", search: (prev) => prev });
+  const close = useCatalogClose(
+    "/tv-shows",
+    id,
+    () =>
+      void navigate({
+        to: "/tv-shows",
+        search: { source, sort },
+        replace: true,
+        resetScroll: false,
+      }),
+  );
   const setSeason = (next: number) =>
     void navigate({
       to: "/tv-shows/$id",
       params: { id },
       search: (prev) => ({ ...prev, season: next }),
+      state: true,
+      resetScroll: false,
       replace: true,
     });
 

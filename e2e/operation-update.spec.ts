@@ -58,6 +58,9 @@ test("a waiting update preserves an open draft until dismissal", async ({
   expect(await background(page)).toBeNull();
   await expect(title).toHaveValue("Unsaved");
   await page.getByRole("button", { name: "cancel", exact: true }).click();
+  await expect(title).toHaveValue("Unsaved");
+  expect(await background(page)).toBeNull();
+  await page.getByRole("button", { name: "discard changes" }).click();
   await expect(title).toHaveCount(0);
   await expectUpdate(page);
 });
@@ -106,6 +109,12 @@ for (const flow of ["lookup", "quick send", "direct send"]) {
     expect(await background(page)).toBeNull();
     await page.getByRole("link", { name: "tv shows", exact: true }).click();
     await expect(page).toHaveURL(/\/tv-shows/);
+    await expect(
+      page.getByRole("button", {
+        name: direct ? "send to put.io" : "Download top result for Synthetic Feature Alpha",
+        exact: true,
+      }),
+    ).toHaveCount(0);
     expect(await page.evaluate(() => sessionStorage.getItem("activation"))).toBeNull();
     held.resolve();
     await expect(page.getByText(/sent .*to put\.io/i)).toBeVisible();
@@ -121,6 +130,17 @@ for (const surface of ["search", "movie"]) {
       mockRpc,
     }) => {
       await mockRpc(appScenarioMethods());
+      await page.clock.install();
+      await page.addInitScript(() => {
+        window.open = (url) => {
+          document.body.dataset.opened = String(url);
+          return null;
+        };
+      });
+      let sends = 0;
+      page.on("request", (request) => {
+        if (request.url().endsWith("/AddTransfer")) sends++;
+      });
       await page.route("**/chill.v4.UserService/AddTransfer", (route) =>
         outcome === "unknown"
           ? route.abort("connectionreset")
@@ -137,6 +157,8 @@ for (const surface of ["search", "movie"]) {
           exact: true,
         })
         .first();
+      await send.evaluate((button) => button.setAttribute("data-transfer-target", ""));
+      const target = page.locator("[data-transfer-target]");
       await send.click();
       await expect(
         page.getByText(
@@ -145,7 +167,24 @@ for (const surface of ["search", "movie"]) {
             : /invalid transfer link/i,
         ),
       ).toBeVisible();
-      if (!direct && outcome === "unknown") await expect(send).toBeDisabled();
+      await expect(target).toBeDisabled();
+      await page.clock.fastForward(3100);
+      if (outcome === "unknown") {
+        const inspect = page.getByRole("button", { name: /check transfers in put.io/i });
+        await expect(inspect).toBeEnabled();
+        await inspect.click();
+        await expect(page.locator("body")).toHaveAttribute(
+          "data-opened",
+          "https://put.io/transfers",
+        );
+        await expect(inspect).toBeEnabled();
+      } else {
+        await expect(target).toBeEnabled();
+        await expect(target).toHaveAccessibleName(
+          direct ? "send to put.io" : "Download top result for Synthetic Feature Alpha",
+        );
+      }
+      expect(sends).toBe(1);
     });
   }
 }

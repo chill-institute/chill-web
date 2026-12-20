@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import type { CatalogOriginInput } from "@/api/api";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
+import { CatalogReadError } from "@/catalog/components/catalog-read-error";
 import { Skeleton } from "@/ui/components/ui/skeleton";
 import { useIsDesktop } from "@/ui/hooks/use-is-desktop";
 import { type Movie, type SearchResult } from "@/catalog/lib/types";
@@ -118,7 +119,7 @@ function MovieDetailContent({
             <p className="text-sm text-fg-2">
               couldn&apos;t load torrent matches for this movie yet.
             </p>
-            <UserErrorAlert error={searchQuery.error} />
+            <CatalogReadError query={searchQuery} />
           </div>
         ) : results.length === 0 ? (
           <TorrentResultsEmpty

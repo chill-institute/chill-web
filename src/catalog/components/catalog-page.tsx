@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { useIsMutating } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { match } from "ts-pattern";
 
 import { MoviesSource, TVShowsSource } from "@chill-institute/contracts/chill/v4/api_pb";
@@ -18,6 +18,7 @@ import { TVShowsSourceSelect } from "@/catalog/components/tv-shows-source-select
 import { ShellSettingsMenu } from "@/components/shell-settings-menu";
 import { InstituteBrand, InstituteTabs } from "@/components/top-nav";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
+import { CatalogReadError } from "@/catalog/components/catalog-read-error";
 import { Button } from "@/ui/components/ui/button";
 import { EmptyState } from "@/ui/components/empty-state";
 import { Skeleton } from "@/ui/components/ui/skeleton";
@@ -53,6 +54,7 @@ type CatalogPageProps = {
 export function CatalogPage({ tab }: CatalogPageProps) {
   const auth = useAuth();
   const navigate = useNavigate();
+  const router = useRouter();
   const search = useSearch({ strict: false });
   const moviesURLSource =
     tab === "movies" && typeof search.source === "number"
@@ -65,6 +67,7 @@ export function CatalogPage({ tab }: CatalogPageProps) {
 
   const configQuery = useSettingsQuery();
   const saveConfigMutation = useSaveSettings();
+  const saveSource = useSaveSettings();
   const settingsMutationPending = useIsMutating({ mutationKey: USER_SETTINGS_MUTATION_KEY }) > 0;
   const appSettings = configQuery.data ? toCatalogAppSettings(configQuery.data) : undefined;
   const sort = search.sort ?? catalogSortFromProto(appSettings?.sort);
@@ -88,24 +91,30 @@ export function CatalogPage({ tab }: CatalogPageProps) {
     source: effectiveTVShowsSource,
   });
 
-  function patchConfig(patch: Partial<CatalogAppSettings>) {
-    saveConfigMutation.mutate((settings) => applyCatalogAppSettingsPatch(settings, patch));
+  function selectMovieSource(moviesSource: MoviesSource) {
+    saveSource.mutate((settings) => applyCatalogAppSettingsPatch(settings, { moviesSource }), {
+      onError: () => {
+        const location = router.state.location;
+        if (location.pathname !== "/movies" && location.pathname !== "/movies/") return;
+        if (!("source" in location.search) || location.search.source !== moviesSource) return;
+        void navigate({
+          to: "/movies",
+          search: (prev) => ({ ...prev, source: undefined }),
+          replace: true,
+        });
+      },
+    });
+    void navigate({
+      to: "/movies",
+      search: (prev) => ({ ...prev, source: moviesSource }),
+      replace: true,
+    });
   }
 
   function renderCatalog(selectedMoviesSource: MoviesSource, selectedTVShowsSource: TVShowsSource) {
     const sourceSelector =
       tab === "movies" ? (
-        <MoviesSourceSelect
-          value={selectedMoviesSource}
-          onChange={(moviesSource) => {
-            patchConfig({ moviesSource });
-            void navigate({
-              to: "/movies",
-              search: (prev) => ({ ...prev, source: moviesSource }),
-              replace: true,
-            });
-          }}
-        />
+        <MoviesSourceSelect value={selectedMoviesSource} onChange={selectMovieSource} />
       ) : (
         <TVShowsSourceSelect
           value={selectedTVShowsSource}
@@ -128,14 +137,7 @@ export function CatalogPage({ tab }: CatalogPageProps) {
         query={moviesQuery}
         sort={sort}
         source={selectedMoviesSource}
-        onPickAnotherSource={(next) => {
-          patchConfig({ moviesSource: next });
-          void navigate({
-            to: "/movies",
-            search: (prev) => ({ ...prev, source: next }),
-            replace: true,
-          });
-        }}
+        onPickAnotherSource={selectMovieSource}
       />
     ) : (
       <TVShowsContent
@@ -160,7 +162,9 @@ export function CatalogPage({ tab }: CatalogPageProps) {
             <CatalogSortSelect
               value={sort}
               onChange={(next) => {
-                patchConfig({ sort: catalogSortToProto(next) });
+                saveConfigMutation.mutate((settings) =>
+                  applyCatalogAppSettingsPatch(settings, { sort: catalogSortToProto(next) }),
+                );
                 void navigate({
                   to: tab === "movies" ? "/movies" : "/tv-shows",
                   search: (prev) => ({ ...prev, sort: next }),
@@ -171,10 +175,11 @@ export function CatalogPage({ tab }: CatalogPageProps) {
           </SortRow>
         </PageHeading>
 
+        {saveSource.error ? <UserErrorAlert className="mb-4" error={saveSource.error} /> : null}
         {activeContent}
 
         {configQuery.status === "error" ? (
-          <UserErrorAlert className="mt-4" error={configQuery.error} />
+          <CatalogReadError className="mt-4" query={configQuery} />
         ) : null}
         {saveConfigMutation.error ? (
           <UserErrorAlert className="mt-4" error={saveConfigMutation.error} />
@@ -210,7 +215,7 @@ export function CatalogPage({ tab }: CatalogPageProps) {
           <div className="h-8" />
         </PageHeading>
         <div className="mt-2">
-          <UserErrorAlert error={query.error} />
+          <CatalogReadError query={query} />
         </div>
       </HomeShell>
     ))
@@ -262,7 +267,7 @@ function MoviesContent({ query, source, sort, onPickAnotherSource }: MoviesConte
       movies.isFetching ? (
         <PosterGridSkeleton tab="movies" />
       ) : (
-        <UserErrorAlert className="mt-2" error={movies.error} />
+        <CatalogReadError className="mt-2" query={movies} />
       ),
     )
     .with({ status: "success" }, (movies) => {
@@ -300,6 +305,8 @@ function MoviesContent({ query, source, sort, onPickAnotherSource }: MoviesConte
                 render={
                   <Link
                     to="/movies/$id"
+                    id={`poster-${movie.id}`}
+                    state={{ catalogFrom: "/movies" }}
                     params={{ id: movie.id }}
                     search={(prev) => prev}
                     resetScroll={false}
@@ -329,7 +336,7 @@ function TVShowsContent({ query, source, sort, onPickAnotherSource }: TVShowsCon
       shows.isFetching ? (
         <PosterGridSkeleton tab="tv-shows" />
       ) : (
-        <UserErrorAlert className="mt-2" error={shows.error} />
+        <CatalogReadError className="mt-2" query={shows} />
       ),
     )
     .with({ status: "success" }, (shows) => {
@@ -372,6 +379,8 @@ function TVShowsContent({ query, source, sort, onPickAnotherSource }: TVShowsCon
               render={
                 <Link
                   to="/tv-shows/$id"
+                  id={`poster-${show.imdbId}`}
+                  state={{ catalogFrom: "/tv-shows" }}
                   params={{ id: show.imdbId }}
                   search={(prev) => ({ ...prev, season: 1 })}
                   resetScroll={false}

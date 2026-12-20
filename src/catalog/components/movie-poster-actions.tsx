@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { useRef } from "react";
-import { Check, CircleHelp, Download, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, CircleHelp, Download, ExternalLink, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { transferFailure } from "@/auth/errors";
@@ -25,6 +25,7 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
   const api = useApi();
   const settingsQuery = useSettingsQuery();
   const settings = settingsQuery.data;
+  const [inspect, setInspect] = useState(false);
   const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const resolutionPref = settings?.search?.resolutionFilters ?? [];
@@ -86,24 +87,25 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
     const query = movieSearchQuery(movie);
     if (!query || !canSend) return;
     mutate(query, {
-      onSettled: () => {
-        resetRef.current = setTimeout(reset, 2500);
+      onSettled: (outcome) => {
+        resetRef.current = setTimeout(outcome === "unknown" ? () => setInspect(true) : reset, 2500);
       },
     });
   }
 
-  const downloadIcon =
-    status === "pending" ? (
-      <Spinner />
-    ) : status === "success" && data === "sent" ? (
-      <Check className="text-success" />
-    ) : data === "unknown" ? (
-      <CircleHelp />
-    ) : status !== "idle" ? (
-      <X className="text-error" />
-    ) : (
-      <Download />
-    );
+  const downloadIcon = inspect ? (
+    <ExternalLink />
+  ) : status === "pending" ? (
+    <Spinner />
+  ) : status === "success" && data === "sent" ? (
+    <Check className="text-success" />
+  ) : data === "unknown" ? (
+    <CircleHelp />
+  ) : status !== "idle" ? (
+    <X className="text-error" />
+  ) : (
+    <Download />
+  );
 
   const label = preferenceLabel();
 
@@ -113,17 +115,31 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
         variant="default"
         size="sm-icon"
         className="w-full"
-        disabled={!canSend}
-        aria-label={`Download top result for ${movie.title}`}
-        title={label ? `Download top ${label} result` : "Download top result"}
+        disabled={!canSend && !inspect}
+        aria-label={
+          inspect
+            ? `Check transfers in put.io for ${movie.title}`
+            : `Download top result for ${movie.title}`
+        }
+        title={
+          inspect
+            ? "check transfers in put.io"
+            : label
+              ? `Download top ${label} result`
+              : "Download top result"
+        }
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
+          if (inspect) {
+            window.open("https://put.io/transfers", "_blank", "noopener,noreferrer");
+            return;
+          }
           downloadTopResult();
         }}
       >
         {downloadIcon}
-        <span className="sm:hidden">send to put.io</span>
+        <span className="sm:hidden">{inspect ? "check transfers" : "send to put.io"}</span>
       </Button>
     </div>
   );
