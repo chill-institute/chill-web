@@ -1,4 +1,4 @@
-import { clearField, clone, create, equals, isFieldSet } from "@bufbuild/protobuf";
+import { clearField, clone, create, equals } from "@bufbuild/protobuf";
 import type { MutationOptions, QueryClient } from "@tanstack/react-query";
 import {
   SearchSettingsSchema,
@@ -146,34 +146,13 @@ async function settingsForSave({
   return hasCompleteSettingsDomains(next) ? next : mergeSettingsDomains(serverSettings, next);
 }
 
-function withSearchRedesign(settings: UserSettings, searchRedesign: boolean) {
-  const next = clone(UserSettingsSchema, settings);
-  next.search ??= create(SearchSettingsSchema);
-  next.search.searchRedesign = searchRedesign;
-  return next;
-}
-
-function updateSetsSearchRedesign(settings: UserSettings, update: SettingsSave) {
-  if (writeIncludesField(update, "searchRedesign")) return true;
-  const apply = updateOf(update);
-  if (typeof apply !== "function") {
-    return (
-      apply.search !== undefined &&
-      isFieldSet(apply.search, SearchSettingsSchema.field.searchRedesign)
-    );
-  }
-  const fromEnabled = apply(withSearchRedesign(settings, true)).search?.searchRedesign;
-  const fromDisabled = apply(withSearchRedesign(settings, false)).search?.searchRedesign;
-  return fromEnabled === fromDisabled;
-}
-
 function withoutUnmarkedSearchPreferences(settings: UserSettings, update: SettingsSave) {
   const next = clone(UserSettingsSchema, settings);
   if (!next.search) return next;
   if (!writeIncludesField(update, "smartSearch")) {
     clearField(next.search, SearchSettingsSchema.field.smartSearch);
   }
-  if (!updateSetsSearchRedesign(settings, update)) {
+  if (!writeIncludesField(update, "searchRedesign")) {
     clearField(next.search, SearchSettingsSchema.field.searchRedesign);
   }
   return next;

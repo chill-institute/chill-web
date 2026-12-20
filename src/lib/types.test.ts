@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, isFieldSet } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vite-plus/test";
 import {
   CatalogSettingsSchema,
@@ -50,6 +50,35 @@ describe("applyChillSettingsPatch", () => {
 });
 
 describe("resetChillSettings", () => {
+  it.each([true, false])("preserves search redesign %s across reset", (searchRedesign) => {
+    const settings = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, {
+        sortBy: SortBy.SIZE,
+        searchRedesign,
+      }),
+    });
+
+    const out = resetChillSettings(settings);
+
+    expect(out.search?.sortBy).toBe(SortBy.SEEDERS);
+    expect(out.search?.searchRedesign).toBe(searchRedesign);
+  });
+
+  it("leaves absent search redesign absent across reset", () => {
+    const settings = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, {
+        sortBy: SortBy.SIZE,
+      }),
+    });
+
+    const out = resetChillSettings(settings);
+
+    expect(out.search?.searchRedesign).toBeUndefined();
+    expect(
+      out.search !== undefined && isFieldSet(out.search, SearchSettingsSchema.field.searchRedesign),
+    ).toBe(false);
+  });
+
   it("resets search settings and preserves unrelated domains", () => {
     const settings = create(UserSettingsSchema, {
       search: create(SearchSettingsSchema, {
