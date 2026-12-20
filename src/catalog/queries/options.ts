@@ -34,7 +34,7 @@ export function moviesQueryOptions(
   });
 }
 
-function movieSearchQuery(movie: Movie) {
+export function movieSearchQuery(movie: Movie) {
   const title = movie.title.replace(/"/g, "").trim();
   return [title ? `"${title}"` : "", movie.year].filter(Boolean).join(" ").trim();
 }

@@ -176,3 +176,22 @@ for (const outcome of ["success", "error"] as const) {
     }
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`blank links have no copy or transfer actions at ${width}px`, async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockRpc({
+      GetUserSettings: userSettings(),
+      GetIndexers: indexersResponse([indexer({ id: "yts", name: "YTS" })]),
+      Search: searchResponse("movie", [
+        searchResult({ title: "Movie 1080p", link: "  ", indexer: "yts", source: "YTS" }),
+      ]),
+    });
+    await page.goto("/search?q=movie");
+    await expect(page.getByText("Movie 1080p", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /copy link|send to put.io/i })).toHaveCount(0);
+  });
+}

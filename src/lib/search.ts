@@ -17,6 +17,10 @@ export function normalizeQuery(query: string): string {
   return trimmed;
 }
 
+export function canSendResult(result: SearchResult) {
+  return result.link.trim().length > 0;
+}
+
 export function searchResultKey(result: Pick<SearchResult, "id" | "link">): string {
   return `${result.id}:${result.link}`;
 }

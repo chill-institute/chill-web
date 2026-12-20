@@ -270,7 +270,9 @@ function TvShowDetailContent({
             <SeasonSummarySkeleton />
           ) : null}
 
-          {seasonQuery.status === "error" ? (
+          {detailQuery.isSuccess && !resolvedSeasonNumber ? (
+            <p className="text-fg-3 text-sm">No seasons available.</p>
+          ) : seasonQuery.status === "error" ? (
             <UserErrorAlert error={seasonQuery.error} />
           ) : seasonQuery.isPending && !detailQuery.isError ? (
             <div className="border-border-soft bg-surface-2 overflow-hidden rounded border">
@@ -361,18 +363,15 @@ export function TvShowDetailModal({
   const detailQuery = useTVShowDetailQuery({ imdbId });
   const show = detailQuery.data?.show ?? fallbackShow;
   const seasons = detailQuery.data?.seasons ?? EMPTY_SEASONS;
-  const resolvedSeasonNumber = activeSeason ?? seasons[0]?.seasonNumber ?? 1;
-  const seasonReady = activeSeason !== undefined || seasons.length > 0;
+  const resolvedSeasonNumber = activeSeason ?? seasons[0]?.seasonNumber ?? 0;
 
   const seasonQuery = useTVShowSeasonQuery({
     imdbId,
     seasonNumber: resolvedSeasonNumber,
-    enabled: seasonReady,
   });
   const downloadsQuery = useTVShowSeasonDownloadsQuery({
     imdbId,
     seasonNumber: resolvedSeasonNumber,
-    enabled: seasonReady,
   });
 
   const downloadsByEpisode = useMemo(

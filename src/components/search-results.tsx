@@ -14,7 +14,7 @@ import { CopyButton } from "@/ui/components/copy-button";
 import { useMediaQuery } from "@/ui/hooks/use-is-desktop";
 import { cn } from "@/ui/lib/cn";
 import { formatAge, formatBytes } from "@/ui/lib/format";
-import { searchResultKey } from "@/lib/search";
+import { canSendResult, searchResultKey } from "@/lib/search";
 import {
   groupIdentityLabel,
   groupSearchResults,
@@ -58,7 +58,7 @@ function TitleCell({
   result: SearchResult;
   titleBehavior: Props["titleBehavior"];
 }) {
-  const linkable = titleBehavior === SearchResultTitleBehavior.LINK;
+  const linkable = canSendResult(result) && titleBehavior === SearchResultTitleBehavior.LINK;
   const wrap = (children: ReactNode) =>
     linkable ? (
       <a
@@ -138,6 +138,7 @@ function buildRows(
 }
 
 function DesktopResultCells({ result }: { result: SearchResult }) {
+  const sendable = canSendResult(result);
   return (
     <>
       <td className="px-2 py-2.5 text-center align-middle text-sm whitespace-nowrap tabular-nums">
@@ -153,12 +154,16 @@ function DesktopResultCells({ result }: { result: SearchResult }) {
         {formatAge(result.uploadedAt)}
       </td>
       <td className="px-2 py-2.5 text-center align-middle whitespace-nowrap">
-        <CopyButton variant="icon" value={result.link} />
+        {sendable ? <CopyButton variant="icon" value={result.link} /> : null}
       </td>
       <td className="w-[140px] py-2.5 pr-2.5 pl-1 align-middle whitespace-nowrap">
-        <AddTransferButton className="w-full" url={result.link}>
-          send to put.io
-        </AddTransferButton>
+        {sendable ? (
+          <AddTransferButton className="w-full" url={result.link}>
+            send to put.io
+          </AddTransferButton>
+        ) : (
+          <span className="text-fg-3 text-sm">unavailable</span>
+        )}
       </td>
     </>
   );
@@ -191,10 +196,14 @@ function MobileResultBody({
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <CopyButton value={result.link} />
-        <AddTransferButton url={result.link}>send to put.io</AddTransferButton>
-      </div>
+      {canSendResult(result) ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CopyButton value={result.link} />
+          <AddTransferButton url={result.link}>send to put.io</AddTransferButton>
+        </div>
+      ) : (
+        <span className="text-fg-3 text-sm">unavailable</span>
+      )}
     </div>
   );
 }

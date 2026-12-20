@@ -412,21 +412,31 @@ test.describe("movies", () => {
     expect(sends).toBe(1);
   });
 
-  test("movie quick-send carries the catalog source", async ({ authenticatedPage, mockRpc }) => {
+  test("movie quick-send searches by phrase and sends the best usable link with its source", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    const query = '"Aurora Protocol" 2010';
     await mockRpc(
       homeMethods({
-        Search: searchResponse("Aurora Protocol 2010", auroraSearchResults),
+        Search: searchResponse(query, [
+          searchResult({ link: "  ", seeders: 10000n }),
+          ...auroraSearchResults,
+        ]),
         AddTransfer: { status: "OK" },
       }),
     );
 
     await authenticatedPage.goto("/movies");
+    const search = authenticatedPage.waitForRequest("**/chill.v4.UserService/Search");
     const requestPromise = authenticatedPage.waitForRequest("**/chill.v4.UserService/AddTransfer");
     await authenticatedPage
       .getByRole("button", { name: "Download top result for Aurora Protocol" })
       .click();
     const request = await requestPromise;
+    expect((await search).postDataJSON()).toMatchObject({ query });
     expect(request.postDataJSON()).toMatchObject({
+      url: auroraSearchResults[0].link,
       catalogOrigin: { moviesSource: "MOVIES_SOURCE_IMDB_MOVIEMETER" },
     });
   });

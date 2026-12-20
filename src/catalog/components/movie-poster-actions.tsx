@@ -8,7 +8,8 @@ import { useMountEffect } from "@/ui/hooks/use-effects";
 import { useApi } from "@/auth/api-context";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
-import { formatSearchResults } from "@/lib/search";
+import { movieSearchQuery } from "@/catalog/queries/options";
+import { canSendResult, formatSearchResults } from "@/lib/search";
 import {
   codecFilterLabels,
   codecFilters,
@@ -19,10 +20,6 @@ import {
 } from "@/lib/types";
 import { useSettingsQuery } from "@/queries/settings";
 import type { Movie } from "@/catalog/lib/types";
-
-function movieQuery(movie: Movie): string {
-  return [movie.title, movie.year].filter(Boolean).join(" ").trim();
-}
 
 export function MoviePosterActions({ movie }: { movie: Movie }) {
   const api = useApi();
@@ -64,7 +61,7 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
         SortBy.SEEDERS,
         SortDirection.DESC,
       );
-      const top = ranked[0];
+      const top = ranked.find(canSendResult);
       if (!top) {
         const label = preferenceLabel();
         toast(label ? `no ${label} result for ${movie.title}` : `no results for ${movie.title}`);
@@ -86,7 +83,7 @@ export function MoviePosterActions({ movie }: { movie: Movie }) {
   });
   const canSend = status === "idle" && settingsQuery.isSuccess && !settingsQuery.isPlaceholderData;
   function downloadTopResult() {
-    const query = movieQuery(movie);
+    const query = movieSearchQuery(movie);
     if (!query || !canSend) return;
     mutate(query, {
       onSettled: () => {

@@ -12,6 +12,8 @@ import {
   deleteBingeResponse,
   searchBingeTitlesResponse,
   setBingeCuratorNameResponse,
+  tvShowDetail,
+  tvShowDetailResponse,
   updateBingeResponse,
 } from "./support/seeds";
 
@@ -193,6 +195,28 @@ test.describe("binges on the home page", () => {
     await index.getByRole("button", { name: /Slow cinema/ }).click();
     await authenticatedPage.waitForURL("**/?binge=binge-other-curator");
     await expect(section.getByRole("heading", { name: "Slow cinema" })).toBeVisible();
+  });
+
+  test("a show without seasons stops loading without requesting episodes", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    const methods = appScenarioMethods({
+      ListBinges: bingesResponse([latest]),
+      GetTVShowDetail: tvShowDetailResponse(
+        tvShowDetail({ title: "Synthetic Show Gamma", seasonCount: 0 }),
+        [],
+      ),
+    });
+    const {
+      GetTVShowSeason: _season,
+      GetTVShowSeasonDownloads: _downloads,
+      ...available
+    } = methods;
+    await mockRpc(available);
+    await page.goto("/");
+    await bingeSection(page).getByRole("button", { name: "Synthetic Show Gamma details" }).click();
+    await expect(page.getByText("No seasons available.")).toBeVisible();
   });
 
   test("opens movie and tv show details from binge items", async ({

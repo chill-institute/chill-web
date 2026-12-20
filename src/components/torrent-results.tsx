@@ -7,7 +7,7 @@ import { Button } from "@/ui/components/ui/button";
 import { CopyButton } from "@/ui/components/copy-button";
 import { cn } from "@/ui/lib/cn";
 import { formatAge, formatBytes } from "@/ui/lib/format";
-import { searchResultKey } from "@/lib/search";
+import { canSendResult, searchResultKey } from "@/lib/search";
 import type { SearchResult } from "@/lib/types";
 
 const RESOLUTION_FILTER_OPTIONS = ["all", "2160p", "1080p", "720p"] as const;
@@ -42,10 +42,6 @@ function formatSeederCount(seeders: bigint) {
   if (seeders <= 0n) return undefined;
   const count = Number(seeders);
   return `${SEEDER_FORMATTER.format(count)} seeder${count === 1 ? "" : "s"}`;
-}
-
-function canSendResult(result: SearchResult) {
-  return result.link.trim().length > 0;
 }
 
 function parseResolution(result: SearchResult): Exclude<ResolutionFilterValue, "all"> | undefined {
