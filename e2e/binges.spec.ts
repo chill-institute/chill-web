@@ -323,7 +323,6 @@ test.describe("binge curation", () => {
     await editor.getByRole("option", { name: "add tt9000001" }).click();
     await expect(addTitle).toHaveValue("");
     await expect(rows).toHaveCount(1);
-    await rows.first().getByRole("button", { name: "add note" }).click();
     await editor.getByLabel("note for tt9000001").fill("start here");
     await addTitle.fill("gamma");
     await editor.getByRole("option", { name: /Synthetic Show Gamma \(2025\)/ }).click();
@@ -516,6 +515,47 @@ test.describe("binge curation", () => {
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("Signals Return");
     await expect(addTitle).toHaveValue("");
+  });
+
+  test("search skips existing titles and Escape keeps the editor open", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      appScenarioMethods({
+        ListBinges: bingesResponse([latest], { canCurate: true, curatorName: "the night shift" }),
+        SearchBingeTitles: searchBingeTitlesResponse([
+          { imdbId: "tt9000001", title: "Synthetic Feature Alpha", year: 2010 },
+          { imdbId: "tt9000012", title: "Synthetic Feature Beta", year: 2014 },
+          { imdbId: "tt9000013", title: "Synthetic Feature Delta", year: 2026 },
+        ]),
+      }),
+    );
+    await authenticatedPage.goto("/");
+    await bingeSection(authenticatedPage).getByRole("button", { name: "Edit this binge" }).click();
+    const editor = authenticatedPage.getByRole("dialog");
+    const field = editor.getByRole("combobox");
+    await field.fill("synthetic");
+    await expect(editor.getByRole("option", { name: /Alpha.*already added/ })).toBeDisabled();
+    await expect(editor.getByRole("option", { selected: true })).toContainText("Beta");
+    await field.press("Escape");
+    await expect(field).toBeFocused();
+    await expect(editor.getByRole("listbox")).toHaveCount(0);
+    await field.press("ArrowDown");
+    await field.press("ArrowDown");
+    await expect(editor.getByRole("option", { selected: true })).toContainText("Delta");
+    await field.press("Enter");
+    const rows = editor.locator('[data-slot="binge-editor-item"]');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.last()).toContainText("Delta");
+    await rows
+      .last()
+      .getByRole("button", { name: /^move / })
+      .dragTo(rows.first(), { targetPosition: { x: 10, y: 8 } });
+    await expect(rows.first()).toContainText("Delta");
+    await expect(rows.nth(1).getByLabel("note for Synthetic Feature Alpha")).toHaveValue(
+      "start here, no spoilers",
+    );
   });
 
   test("a note stays open and focused while its text is cleared", async ({

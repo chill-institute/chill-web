@@ -229,10 +229,7 @@ test("binge editor", async ({ authenticatedPage, mockRpc }) => {
   const editor = authenticatedPage.getByRole("dialog");
   await expect(editor.locator('[data-slot="binge-editor-item"]')).toHaveCount(2);
   await expect(editor.getByLabel("note for Synthetic Show Gamma")).toHaveValue("season one only");
-  await expect(authenticatedPage).toHaveScreenshot("binge-editor.png", {
-    ...visualOptions,
-    fullPage: false,
-  });
+  await expect(authenticatedPage).toHaveScreenshot("binge-editor.png", panelVisualOptions);
 });
 
 test("PWA update prompt", async ({ authenticatedPage, mockRpc }) => {

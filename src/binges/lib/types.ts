@@ -12,7 +12,7 @@ import {
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
 export { BingeMediaType };
-export type { Binge, BingeItem, BingeSummary, BingeTitleMatch };
+export type { Binge, BingeItem, BingeSummary };
 
 export const BINGE_TITLE_MAX_LENGTH = 120;
 const BINGE_BLURB_MAX_LENGTH = 1000;

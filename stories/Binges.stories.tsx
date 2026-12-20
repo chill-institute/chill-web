@@ -1,4 +1,4 @@
-import { userEvent, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { binge, bingeItem, bingeResponse, bingesResponse } from "../e2e/support/seeds";
 import { clickButtons, page } from "./page";
 import type { Scenario } from "./scenario";
@@ -93,4 +93,18 @@ export const LongList = {
     }),
   ),
   play: openEditor,
+};
+
+export const DismissResults = {
+  ...editor(),
+  play: async () => {
+    const view = await dialog();
+    const field = view.getByRole("combobox");
+    await userEvent.type(field, "synthetic");
+    await view.findByRole("option", { selected: true }, { timeout: 4000 });
+    await userEvent.keyboard("{Escape}");
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveValue("synthetic");
+    await expect(view.queryByRole("listbox")).toBeNull();
+  },
 };

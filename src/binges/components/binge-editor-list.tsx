@@ -1,11 +1,10 @@
 import { useRef, useState } from "react";
-import { GripVertical, Pencil, Trash2 } from "lucide-react";
+import { GripVertical, Trash2 } from "lucide-react";
 
 import { bingeMediaTypeLabel, type BingeItemDraft } from "@/binges/lib/types";
 import { cn } from "@/ui/lib/cn";
 import { IconButton } from "@/ui/components/icon-button";
-import { Button } from "@/ui/components/ui/button";
-import { Textarea } from "@/ui/components/ui/textarea";
+import { InlineNote } from "@/ui/components/inline-edit";
 
 type Props = {
   items: BingeItemDraft[];
@@ -27,11 +26,7 @@ export function BingeEditorList({
   onMove,
 }: Props) {
   const listRef = useRef<HTMLOListElement>(null);
-  const [draggingKey, setDraggingKey] = useState<string | null>(null);
-  const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(
-    () => new Set(items.filter((item) => item.comment.length > 0).map((item) => item.key)),
-  );
-
+  const [drag, setDrag] = useState<{ key: string; to: number } | null>(null);
   const dropIndex = (clientY: number, from: number) => {
     const rows = Array.from(listRef.current?.querySelectorAll(ROW_SELECTOR) ?? []);
     const before = rows.findIndex((row) => {
@@ -43,7 +38,20 @@ export function BingeEditorList({
   };
 
   const moveAndKeepFocus = (key: string, to: number) => {
+    const rows = Array.from(listRef.current?.querySelectorAll(ROW_SELECTOR) ?? []);
+    const tops = rows.map((row) => row.getBoundingClientRect().top);
     onMove(key, to);
+    requestAnimationFrame(() => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      rows.forEach((row, i) => {
+        const offset = (tops[i] ?? 0) - row.getBoundingClientRect().top;
+        if (offset)
+          row.animate([{ transform: `translateY(${offset}px)` }, { transform: "none" }], {
+            duration: 180,
+            easing: "ease-out",
+          });
+      });
+    });
     requestAnimationFrame(() =>
       listRef.current?.querySelector<HTMLElement>(`[data-handle="${key}"]`)?.focus(),
     );
@@ -51,30 +59,31 @@ export function BingeEditorList({
 
   if (items.length === 0) {
     return (
-      <div className="border-border-strong text-fg-3 flex min-h-40 items-center justify-center rounded border border-dashed p-6 text-center text-sm">
-        search above to add the first title
-      </div>
+      <div className="text-fg-3 py-8 text-center text-sm">search above to add the first title</div>
     );
   }
 
+  const from = items.findIndex((entry) => entry.key === drag?.key);
   return (
-    <ol
-      ref={listRef}
-      aria-label="titles in this binge"
-      className="border-border-strong m-0 flex list-none flex-col overflow-hidden rounded border p-0"
-    >
+    <ol ref={listRef} aria-label="titles in this binge" className="m-0 flex list-none flex-col p-0">
       {items.map((item, index) => {
         const name = item.title || item.imdbId;
         const kind = bingeMediaTypeLabel(item.mediaType);
-        const noteOpen = openNotes.has(item.key);
+
         const error = itemErrors[item.key];
         return (
           <li
             key={item.key}
             data-slot="binge-editor-item"
             className={cn(
-              "border-border-faint flex border-b last:border-b-0",
-              draggingKey === item.key && "bg-surface-2",
+              "border-border-faint relative flex items-center gap-2 border-b py-4 last:border-b-0 last:pb-0 sm:gap-4 sm:py-5",
+              drag?.key === item.key && "opacity-50",
+              drag?.to === index &&
+                from > index &&
+                "before:bg-fg-1 before:absolute before:inset-x-0 before:top-0 before:h-0.5",
+              drag?.to === index &&
+                from < index &&
+                "after:bg-fg-1 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5",
             )}
           >
             <button
@@ -82,18 +91,25 @@ export function BingeEditorList({
               data-handle={item.key}
               aria-label={`move ${name}, position ${index + 1} of ${items.length}`}
               disabled={disabled}
-              className="bg-surface-2 border-border-faint text-fg-3 hover-hover:hover:text-fg-1 focus-visible:ring-ring-focus flex w-10 shrink-0 cursor-grab touch-none items-center justify-center border-r focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset active:cursor-grabbing"
+              className="-ml-2 self-stretch text-fg-3 hover-hover:hover:text-fg-1 focus-visible:ring-ring-focus flex w-8 shrink-0 cursor-grab touch-none items-center justify-center focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset active:cursor-grabbing"
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId);
-                setDraggingKey(item.key);
+                setDrag({ key: item.key, to: index });
               }}
               onPointerMove={(event) => {
-                if (draggingKey !== item.key) return;
+                if (drag?.key !== item.key) return;
                 const to = dropIndex(event.clientY, index);
-                if (to !== index) onMove(item.key, to);
+                if (to !== drag.to) setDrag({ key: item.key, to });
               }}
-              onPointerUp={() => setDraggingKey(null)}
-              onPointerCancel={() => setDraggingKey(null)}
+              onPointerUp={() => {
+                if (drag?.key === item.key && drag.to !== index)
+                  moveAndKeepFocus(item.key, drag.to);
+                setDrag(null);
+              }}
+              onLostPointerCapture={() => setDrag(null)}
+              data-vaul-no-drag=""
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              onPointerCancel={() => setDrag(null)}
               onKeyDown={(event) => {
                 if (event.key === "ArrowUp" && index > 0) {
                   event.preventDefault();
@@ -107,64 +123,46 @@ export function BingeEditorList({
             >
               <GripVertical className="size-4" aria-hidden="true" />
             </button>
-            <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
-              <div className="flex items-center gap-3">
-                <span className="bg-surface-2 border-border-strong relative aspect-[2/3] w-11 shrink-0 overflow-hidden rounded-sm border sm:w-12">
-                  {item.posterUrl ? (
-                    <img
-                      src={item.posterUrl}
-                      alt=""
-                      decoding="async"
-                      loading="lazy"
-                      className="absolute inset-0 size-full object-cover"
-                    />
-                  ) : null}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-fg-1 truncate font-serif text-lg leading-tight tracking-heading sm:text-xl">
-                    {name}
-                    {item.year > 0 ? (
-                      <span className="text-fg-3 font-sans text-sm sm:text-base"> {item.year}</span>
-                    ) : null}
-                  </span>
-                  <span className="text-fg-3 text-xs">
-                    {kind || <span className="font-mono">{item.imdbId}</span>}
-                  </span>
-                </span>
-                {noteOpen ? null : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={disabled}
-                    onClick={() => setOpenNotes((prev) => new Set(prev).add(item.key))}
-                  >
-                    <Pencil />
-                    <span className="sr-only sm:not-sr-only">add note</span>
-                  </Button>
-                )}
-                <IconButton
-                  type="button"
-                  aria-label={`remove ${name}`}
-                  disabled={disabled}
-                  onClick={() => onRemove(item.key)}
-                >
-                  <Trash2 />
-                </IconButton>
-              </div>
-              {noteOpen ? (
-                <Textarea
-                  aria-label={`note for ${name}`}
-                  placeholder="why this one, what to watch for"
-                  value={item.comment}
-                  disabled={disabled}
-                  rows={2}
-                  autoFocus={item.comment.length === 0}
-                  onChange={(event) => onComment(item.key, event.target.value)}
+            <span className="bg-surface-2 border-border-strong relative self-start aspect-[2/3] w-11 shrink-0 overflow-hidden rounded-sm border sm:w-14">
+              {item.posterUrl ? (
+                <img
+                  src={item.posterUrl}
+                  alt=""
+                  decoding="async"
+                  loading="lazy"
+                  className="absolute inset-0 size-full object-cover"
                 />
               ) : null}
+            </span>
+            <div className="-mt-0.5 flex min-w-0 flex-1 flex-col gap-2 self-start">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-fg-1 font-serif text-lg leading-tight tracking-heading wrap-anywhere sm:text-xl">
+                  {name}
+                </span>
+                <span className="text-fg-3 inline-flex items-baseline gap-1.5 text-sm">
+                  {item.year > 0 ? item.year : null}
+                  {item.year > 0 && kind ? <span aria-hidden="true">·</span> : null}
+                  {kind}
+                </span>
+              </div>
+              <InlineNote
+                aria-label={`note for ${name}`}
+                placeholder="Add a note"
+                value={item.comment}
+                disabled={disabled}
+                rows={1}
+                onChange={(event) => onComment(item.key, event.target.value)}
+              />
               {error ? <p className="text-error-text m-0 text-xs">{error}</p> : null}
             </div>
+            <IconButton
+              type="button"
+              aria-label={`remove ${name}`}
+              disabled={disabled}
+              onClick={() => onRemove(item.key)}
+            >
+              <Trash2 />
+            </IconButton>
           </li>
         );
       })}

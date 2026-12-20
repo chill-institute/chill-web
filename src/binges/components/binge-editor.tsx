@@ -23,6 +23,7 @@ import {
   type BingeDraftErrors,
   type BingeTitlePick,
 } from "@/binges/lib/types";
+import { InlineNote, InlineTitle } from "@/ui/components/inline-edit";
 import { BingeEditorList } from "@/binges/components/binge-editor-list";
 import { BingeTitleAdder } from "@/binges/components/binge-title-adder";
 import { ModalCloseButton } from "@/ui/components/modal-close-button";
@@ -30,7 +31,6 @@ import { ResponsiveModal } from "@/ui/components/responsive-modal";
 import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
-import { Textarea } from "@/ui/components/ui/textarea";
 
 type Props = {
   binge?: Binge;
@@ -187,10 +187,19 @@ export function BingeEditor({
       onOpenChange={(open) => !open && !busy && onClose()}
       title={editing ? "Edit binge" : "New binge"}
       description="Title, blurb, and the movies and shows that make up this binge"
-      desktopContentClassName="fixed top-6 left-1/2 max-h-[calc(100dvh-48px)] w-[min(100vw-2rem,1080px)] -translate-x-1/2"
+      desktopContentClassName="fixed top-6 left-1/2 max-h-[calc(100dvh-48px)] w-[min(100vw-2rem,760px)] -translate-x-1/2"
       desktopContentVariant="panel"
       drawerContentClassName="max-h-[92dvh] overflow-hidden"
       drawerContentVariant="raised"
+      drawerProps={{
+        onEscapeKeyDown(event) {
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.matches('[role="combobox"][aria-expanded="true"]')
+          )
+            event.preventDefault();
+        },
+      }}
     >
       <form
         ref={holdBackgroundUpdates}
@@ -200,156 +209,159 @@ export function BingeEditor({
           submit();
         }}
       >
-        <div className="border-border-faint flex items-center justify-between border-b px-4 py-3 sm:px-6">
-          <h2 className="m-0 text-xl sm:text-2xl">{editing ? "edit binge" : "new binge"}</h2>
+        <div className="border-border-faint flex items-center justify-between border-b px-4 py-3 sm:px-8 sm:py-4">
+          <h2 className="m-0 font-sans text-base font-medium tracking-normal">
+            {editing ? "edit binge" : "new binge"}
+          </h2>
           <ModalCloseButton onClick={onClose} aria-label="Close binge editor" disabled={busy} />
         </div>
 
-        <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-          <div className="grid gap-4 sm:grid-cols-2 sm:gap-8">
-            <div className="flex flex-col gap-4">
-              <Field data-invalid={errors.title ? "true" : undefined}>
-                <FieldLabel htmlFor="binge-title">title</FieldLabel>
-                <Input
-                  id="binge-title"
-                  value={draft.title}
-                  aria-invalid={errors.title ? true : undefined}
-                  disabled={busy}
-                  autoComplete="off"
-                  onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
-                />
-                {errors.title ? (
-                  <p className="text-error-text m-0 text-xs">{errors.title}</p>
-                ) : null}
-              </Field>
-              {needsName ? (
-                <Field data-invalid={shownNameError ? "true" : undefined}>
-                  <FieldLabel htmlFor="binge-curator-name">your curator name</FieldLabel>
-                  <Input
-                    id="binge-curator-name"
-                    value={nameDraft}
-                    aria-invalid={shownNameError ? true : undefined}
-                    disabled={busy}
-                    autoComplete="off"
-                    placeholder="shown on your binges instead of your put.io name"
-                    onChange={(event) => {
-                      setNameDraft(event.target.value);
-                      if (nameTaken) setName.reset();
-                    }}
-                  />
-                  {shownNameError ? (
-                    <p className="text-error-text m-0 text-xs">{shownNameError}</p>
-                  ) : null}
-                </Field>
-              ) : (
-                <p className="text-fg-3 m-0 text-sm">
-                  publishing as <span className="text-fg-1">{curatorName}</span>
-                  {" · "}
-                  <button
-                    type="button"
-                    className="hover-hover:hover:text-fg-1 cursor-pointer underline-offset-4 hover:underline"
-                    onClick={() => setEditingName(true)}
-                  >
-                    change
-                  </button>
-                </p>
-              )}
-            </div>
+        <div className="flex min-h-0 flex-col gap-6 overflow-y-auto overscroll-contain px-5 py-5 sm:gap-8 sm:px-8 sm:py-8">
+          <div className="flex shrink-0 flex-col gap-2">
+            <Field data-invalid={errors.title ? "true" : undefined}>
+              <FieldLabel className="sr-only" htmlFor="binge-title">
+                title
+              </FieldLabel>
+              <InlineTitle
+                id="binge-title"
+                placeholder="Binge title"
+                value={draft.title}
+                aria-invalid={errors.title ? true : undefined}
+                disabled={busy}
+                autoComplete="off"
+                onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
+              />
+              {errors.title ? <p className="text-error-text m-0 text-xs">{errors.title}</p> : null}
+            </Field>
             <Field data-invalid={errors.blurb ? "true" : undefined}>
-              <FieldLabel htmlFor="binge-blurb">blurb</FieldLabel>
-              <Textarea
+              <FieldLabel className="sr-only" htmlFor="binge-blurb">
+                blurb
+              </FieldLabel>
+              <InlineNote
                 id="binge-blurb"
                 value={draft.blurb}
                 aria-invalid={errors.blurb ? true : undefined}
                 disabled={busy}
-                rows={5}
+                rows={1}
                 placeholder="why these, why now"
                 onChange={(event) => setDraft((prev) => ({ ...prev, blurb: event.target.value }))}
               />
               {errors.blurb ? <p className="text-error-text m-0 text-xs">{errors.blurb}</p> : null}
             </Field>
+            {needsName ? (
+              <Field data-invalid={shownNameError ? "true" : undefined}>
+                <FieldLabel htmlFor="binge-curator-name">your curator name</FieldLabel>
+                <Input
+                  id="binge-curator-name"
+                  value={nameDraft}
+                  aria-invalid={shownNameError ? true : undefined}
+                  disabled={busy}
+                  autoComplete="off"
+                  placeholder="Public name on your binges"
+                  onChange={(event) => {
+                    setNameDraft(event.target.value);
+                    if (nameTaken) setName.reset();
+                  }}
+                />
+                {shownNameError ? (
+                  <p className="text-error-text m-0 text-xs">{shownNameError}</p>
+                ) : null}
+              </Field>
+            ) : (
+              <p className="text-fg-3 m-0 text-sm">
+                publishing as <span className="text-fg-1">{curatorName}</span>
+                {" · "}
+                <button
+                  type="button"
+                  className="hover-hover:hover:text-fg-1 cursor-pointer underline underline-offset-4"
+                  onClick={() => setEditingName(true)}
+                >
+                  change
+                </button>
+              </p>
+            )}
           </div>
-
-          <div className="flex flex-col gap-3 sm:grid sm:grid-cols-2 sm:items-start sm:gap-8">
+          <div className="flex shrink-0 flex-col gap-2">
             <div className="flex min-w-0 flex-col gap-1">
-              <BingeTitleAdder disabled={busy} onAdd={addItem} />
+              <BingeTitleAdder items={draft.items} disabled={busy} onAdd={addItem} />
               {addError ? <p className="text-error-text m-0 text-xs">{addError}</p> : null}
             </div>
-            <div className="flex items-center justify-end gap-2">
-              {base ? (
-                confirmDelete ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => remove.mutate(base.id, { onSuccess: () => onDeleted(base.id) })}
-                  >
-                    <Trash2 />
-                    really delete
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    <Trash2 />
-                    delete
-                  </Button>
-                )
-              ) : null}
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClose}>
-                cancel
-              </Button>
-              <Button type="submit" variant="primary" size="sm" disabled={busy}>
-                {save.isPending ? "saving…" : editing ? "save binge" : "publish binge"}
-              </Button>
-            </div>
-          </div>
-
-          {conflict && base ? (
-            <div
-              role="alert"
-              className="border-border-strong bg-surface-2 flex flex-col gap-3 rounded border p-3 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <p className="text-fg-1 m-0 text-sm">
-                this binge changed since you opened it. your edits are still here; loading the
-                latest version replaces them.
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy}
-                onClick={() => replaceWithLatest(base.id)}
+            {conflict && base ? (
+              <div
+                role="alert"
+                className="border-border-strong bg-surface-2 flex flex-col gap-3 rounded border p-3 sm:flex-row sm:items-center sm:justify-between"
               >
-                {loadLatest.isPending ? "loading…" : "load latest version"}
-              </Button>
-            </div>
-          ) : saveMessage ? (
-            <p role="alert" className="text-error-text m-0 text-sm">
-              {saveMessage}
-            </p>
-          ) : save.error && unresolved.size === 0 ? (
-            <UserErrorAlert error={save.error} />
-          ) : setName.error && !nameTaken ? (
-            <UserErrorAlert error={setName.error} />
-          ) : null}
-          {remove.error ? <UserErrorAlert error={remove.error} /> : null}
-          {loadLatest.error ? <UserErrorAlert error={loadLatest.error} /> : null}
-          {errors.items ? <p className="text-error-text m-0 text-xs">{errors.items}</p> : null}
+                <p className="text-fg-1 m-0 text-sm">
+                  this binge changed since you opened it. your edits are still here; loading the
+                  latest version replaces them.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => replaceWithLatest(base.id)}
+                >
+                  {loadLatest.isPending ? "loading…" : "load latest version"}
+                </Button>
+              </div>
+            ) : saveMessage ? (
+              <p role="alert" className="text-error-text m-0 text-sm">
+                {saveMessage}
+              </p>
+            ) : save.error && unresolved.size === 0 ? (
+              <UserErrorAlert error={save.error} />
+            ) : setName.error && !nameTaken ? (
+              <UserErrorAlert error={setName.error} />
+            ) : null}
+            {remove.error ? <UserErrorAlert error={remove.error} /> : null}
+            {loadLatest.error ? <UserErrorAlert error={loadLatest.error} /> : null}
+            {errors.items ? <p className="text-error-text m-0 text-xs">{errors.items}</p> : null}
 
-          <BingeEditorList
-            key={draftVersion}
-            items={draft.items}
-            itemErrors={itemErrors}
-            disabled={busy}
-            onComment={(key, comment) => updateComment(key, comment)}
-            onRemove={removeItem}
-            onMove={(key, to) => setDraft((prev) => moveDraftItem(prev, key, to))}
-          />
+            <BingeEditorList
+              key={draftVersion}
+              items={draft.items}
+              itemErrors={itemErrors}
+              disabled={busy}
+              onComment={(key, comment) => updateComment(key, comment)}
+              onRemove={removeItem}
+              onMove={(key, to) => setDraft((prev) => moveDraftItem(prev, key, to))}
+            />
+          </div>
         </div>
+        <footer className="border-border-faint flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3 sm:gap-4 sm:px-8 sm:py-4">
+          <div className="mr-auto">
+            {base ? (
+              confirmDelete ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => remove.mutate(base.id, { onSuccess: () => onDeleted(base.id) })}
+                >
+                  <Trash2 />
+                  really delete
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash2 />
+                  delete
+                </Button>
+              )
+            ) : null}
+          </div>
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClose}>
+            cancel
+          </Button>
+          <Button type="submit" variant="primary" size="sm" disabled={busy}>
+            {save.isPending ? "saving…" : editing ? "save binge" : "publish binge"}
+          </Button>
+        </footer>
       </form>
     </ResponsiveModal>
   );

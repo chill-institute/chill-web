@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import {
@@ -6,7 +7,6 @@ import {
   bingeTitleLabel,
   normalizeIMDbId,
   pastedTitlePick,
-  type BingeTitleMatch,
   type BingeTitlePick,
 } from "@/binges/lib/types";
 import {
@@ -15,6 +15,8 @@ import {
   normalizeBingeTitleQuery,
 } from "@/binges/queries/options";
 import { useBingeTitleSearch, useFindBingeTitles } from "@/binges/queries/binges";
+import { useIsDesktop } from "@/ui/hooks/use-is-desktop";
+import { cn } from "@/ui/lib/cn";
 import { useMountEffect } from "@/ui/hooks/use-effects";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/ui/components/ui/input-group";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -22,6 +24,7 @@ import { Spinner } from "@/ui/components/ui/spinner";
 const SEARCH_DEBOUNCE_MS = 300;
 
 type Props = {
+  items: readonly BingeTitlePick[];
   disabled: boolean;
   onAdd: (pick: BingeTitlePick) => void;
 };
@@ -34,12 +37,15 @@ function searchErrorMessage(error: unknown): string {
   return "title search failed";
 }
 
-export function BingeTitleAdder({ disabled, onAdd }: Props) {
+export function BingeTitleAdder({ items, disabled, onAdd }: Props) {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
-  const latestTextRef = useRef("");
+  const [focused, setFocused] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  const request = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listId = useId();
+  const desktop = useIsDesktop();
   useMountEffect(() => () => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
   });
@@ -49,7 +55,9 @@ export function BingeTitleAdder({ disabled, onAdd }: Props) {
 
   const updateText = (value: string) => {
     setText(value);
-    latestTextRef.current = value;
+    request.current++;
+    setHighlight(0);
+    setFocused(true);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => setQuery(value), SEARCH_DEBOUNCE_MS);
   };
@@ -58,39 +66,57 @@ export function BingeTitleAdder({ disabled, onAdd }: Props) {
   const matchesAreForText =
     bingeTitleSearchTerm(query) === bingeTitleSearchTerm(text) && !search.isPlaceholderData;
   const pending = searching && (!matchesAreForText || search.isPending || search.isFetching);
-  const open = pastedId !== "" || (searching && text.length > 0);
+  const open = focused && (pastedId !== "" || (searching && text.length > 0));
+  const added = (pick: BingeTitlePick) => items.some((item) => item.imdbId === pick.imdbId);
+  const results = pastedId ? [pastedTitlePick(pastedId)] : matches;
+  const choices =
+    pastedId || (matchesAreForText && !search.error) ? results.filter((pick) => !added(pick)) : [];
+  const active = choices[highlight] ?? choices[0];
+  const optionId = (pick: BingeTitlePick) => listId + "-" + pick.imdbId;
+  const dismiss = () => {
+    request.current++;
+    setFocused(false);
+  };
 
   const add = (pick: BingeTitlePick) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setText("");
-    latestTextRef.current = "";
+    request.current++;
+    setHighlight(0);
     setQuery("");
     onAdd(pick);
   };
 
   const addFirstMatchForText = async () => {
-    const submitted = latestTextRef.current;
+    const submitted = text;
+    const token = ++request.current;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setQuery(submitted);
-    const [first] = await findTitles(submitted).catch(() => []);
-    if (first && latestTextRef.current === submitted) add(first);
+    const found = await findTitles(submitted).catch(() => []);
+    const first = found.find((pick) => !added(pick));
+    if (first && token === request.current) add(first);
   };
 
   return (
-    <div className="relative flex min-w-0 flex-1">
-      <InputGroup>
+    <div className="relative flex min-w-0 flex-col gap-2">
+      <label htmlFor={listId + "-input"} className="text-sm font-medium">
+        add a title
+      </label>
+      <InputGroup className="h-10">
         <InputGroupAddon>
-          <label
-            htmlFor={`${listId}-input`}
-            className="bg-fg-1 text-fg-inverse rounded-sm px-2 py-0.5 text-sm"
-          >
-            add
-          </label>
+          <Plus aria-hidden="true" />
         </InputGroupAddon>
         <InputGroupInput
           id={`${listId}-input`}
-          aria-label="add a title"
-          placeholder="find a movie or show, or paste an IMDb link"
+          onFocus={() => setFocused(true)}
+          onBlur={dismiss}
+          onClick={() => setFocused(true)}
+          aria-activedescendant={open && active ? optionId(active) : undefined}
+          placeholder={
+            desktop
+              ? "Search movies and TV shows or paste an IMDb link"
+              : "Search or paste an IMDb link"
+          }
           value={text}
           aria-controls={listId}
           aria-autocomplete="list"
@@ -101,13 +127,38 @@ export function BingeTitleAdder({ disabled, onAdd }: Props) {
           spellCheck={false}
           onChange={(event) => updateText(event.target.value)}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape" && open) {
+              event.preventDefault();
+              event.stopPropagation();
+              dismiss();
+              return;
+            }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              if (!choices.length) return;
+              event.preventDefault();
+              setFocused(true);
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              const next = open ? (highlight + step + choices.length) % choices.length : 0;
+              const pick = choices[next];
+              if (pick) {
+                setHighlight(next);
+                document.getElementById(optionId(pick))?.scrollIntoView({ block: "nearest" });
+              }
+              return;
+            }
             if (event.key !== "Enter") return;
             event.preventDefault();
+            if (active && open) {
+              add(active);
+              return;
+            }
             if (pastedId) {
               add(pastedTitlePick(pastedId));
               return;
             }
-            void addFirstMatchForText();
+            if (!open) setFocused(true);
+            if (!matchesAreForText || search.isPending) void addFirstMatchForText();
           }}
         />
       </InputGroup>
@@ -116,27 +167,70 @@ export function BingeTitleAdder({ disabled, onAdd }: Props) {
           id={listId}
           role="listbox"
           aria-busy={pending ? true : undefined}
-          className="border-border-strong bg-surface absolute top-full right-0 left-0 z-10 mt-1 max-h-72 overflow-y-auto rounded border shadow-lg"
+          onMouseDown={(event) => event.preventDefault()}
+          className={cn(
+            "border-border-strong bg-surface shadow-press z-10 max-h-72 overflow-y-auto overscroll-contain rounded border p-1",
+            desktop && items.length >= 2 ? "absolute inset-x-0 top-full mt-1 max-h-60" : "relative",
+          )}
         >
-          {pastedId ? (
-            <MatchButton onClick={() => add(pastedTitlePick(pastedId))}>
-              <span className="text-fg-1 text-sm">
-                add <span className="font-mono">{pastedId}</span>
-              </span>
-            </MatchButton>
-          ) : search.error ? (
-            <p className="text-error-text m-0 px-2.5 py-2 text-xs">
-              {searchErrorMessage(search.error)}
-            </p>
-          ) : matches.length > 0 ? (
-            matches.map((match) => (
-              <MatchRow
-                key={`${match.mediaType}-${match.imdbId}`}
-                match={match}
-                outdated={!matchesAreForText}
-                onPick={add}
-              />
-            ))
+          {!pastedId && search.error ? (
+            <p className="text-error-text m-0 p-2 text-sm">{searchErrorMessage(search.error)}</p>
+          ) : results.length ? (
+            results.map((pick) => {
+              const duplicate = added(pick);
+              const kind = bingeMediaTypeLabel(pick.mediaType);
+              return (
+                <button
+                  type="button"
+                  role="option"
+                  key={pick.imdbId}
+                  id={optionId(pick)}
+                  tabIndex={-1}
+                  aria-selected={active === pick}
+                  disabled={duplicate || (!pastedId && !matchesAreForText)}
+                  onPointerMove={() => {
+                    const index = choices.indexOf(pick);
+                    if (index >= 0) setHighlight(index);
+                  }}
+                  onClick={() => add(pick)}
+                  className="aria-selected:bg-hover flex w-full cursor-pointer items-center gap-3 rounded-sm p-2 text-left disabled:cursor-default disabled:opacity-60"
+                >
+                  {pastedId ? (
+                    <span className="text-sm">
+                      add <span>{pastedId}</span>
+                    </span>
+                  ) : (
+                    <>
+                      {pick.posterUrl ? (
+                        <img
+                          alt=""
+                          src={pick.posterUrl}
+                          loading="lazy"
+                          className="h-12 w-8 shrink-0 rounded-sm object-cover"
+                        />
+                      ) : (
+                        <span className="bg-surface-2 h-12 w-8 shrink-0 rounded-sm" />
+                      )}
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-fg-1 wrap-anywhere">
+                          {bingeTitleLabel(pick.title, pick.year)}
+                        </span>
+                        <span className="text-fg-3 text-sm">
+                          {kind}
+                          {kind ? " · " : ""}
+                          {pick.imdbId}
+                        </span>
+                      </span>
+                    </>
+                  )}
+                  {duplicate ? (
+                    <span className="text-fg-3 ml-auto text-sm">already added</span>
+                  ) : !pastedId ? (
+                    <span className="text-fg-3 text-sm">+ add</span>
+                  ) : null}
+                </button>
+              );
+            })
           ) : pending ? (
             <p className="text-fg-3 m-0 flex items-center gap-2 px-2.5 py-2 text-xs">
               <Spinner className="size-3" /> searching…
@@ -147,63 +241,5 @@ export function BingeTitleAdder({ disabled, onAdd }: Props) {
         </div>
       ) : null}
     </div>
-  );
-}
-
-function MatchButton({
-  children,
-  disabled = false,
-  onClick,
-}: {
-  children: React.ReactNode;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={false}
-      disabled={disabled}
-      className="hover-hover:enabled:hover:bg-surface-2 focus-visible:bg-surface-2 flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-1.5 text-left outline-none disabled:cursor-default disabled:opacity-50"
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}
-
-function MatchRow({
-  match,
-  outdated,
-  onPick,
-}: {
-  match: BingeTitleMatch;
-  outdated: boolean;
-  onPick: (pick: BingeTitlePick) => void;
-}) {
-  const label = bingeTitleLabel(match.title, match.year);
-  const kind = bingeMediaTypeLabel(match.mediaType);
-  return (
-    <MatchButton disabled={outdated} onClick={() => onPick(match)}>
-      {match.posterUrl ? (
-        <img
-          src={match.posterUrl}
-          alt=""
-          loading="lazy"
-          className="bg-surface-2 h-12 w-8 shrink-0 rounded-sm object-cover"
-        />
-      ) : (
-        <span className="bg-surface-2 h-12 w-8 shrink-0 rounded-sm" aria-hidden="true" />
-      )}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-fg-1 truncate text-sm">{label}</span>
-        <span className="text-fg-3 text-xs">
-          {kind}
-          {kind ? " · " : ""}
-          <span className="font-mono">{match.imdbId}</span>
-        </span>
-      </span>
-    </MatchButton>
   );
 }

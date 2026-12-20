@@ -18,6 +18,7 @@ type ResponsiveModalProps = {
   drawerProps?: {
     modal?: boolean;
     shouldScaleBackground?: boolean;
+    onEscapeKeyDown?: ComponentProps<typeof DrawerContent>["onEscapeKeyDown"];
   };
   children: ReactNode;
 };
@@ -64,7 +65,11 @@ export function ResponsiveModal({
       modal={drawerProps?.modal ?? true}
       shouldScaleBackground={drawerProps?.shouldScaleBackground ?? false}
     >
-      <DrawerContent variant={drawerContentVariant} className={drawerContentClassName}>
+      <DrawerContent
+        onEscapeKeyDown={drawerProps?.onEscapeKeyDown}
+        variant={drawerContentVariant}
+        className={drawerContentClassName}
+      >
         <DrawerTitle className="sr-only">{title}</DrawerTitle>
         {description ? (
           <DrawerDescription className="sr-only">{description}</DrawerDescription>
