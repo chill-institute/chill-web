@@ -24,6 +24,7 @@ import { Spinner } from "@/ui/components/ui/spinner";
 const SEARCH_DEBOUNCE_MS = 300;
 
 type Props = {
+  error?: string;
   items: readonly BingeTitlePick[];
   disabled: boolean;
   onAdd: (pick: BingeTitlePick) => void;
@@ -37,11 +38,12 @@ function searchErrorMessage(error: unknown): string {
   return "title search failed";
 }
 
-export function BingeTitleAdder({ items, disabled, onAdd }: Props) {
+export function BingeTitleAdder({ error, items, disabled, onAdd }: Props) {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState(0);
+  const retrying = useRef<string | null>(null);
   const request = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listId = useId();
@@ -108,6 +110,8 @@ export function BingeTitleAdder({ items, disabled, onAdd }: Props) {
         </InputGroupAddon>
         <InputGroupInput
           id={`${listId}-input`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${listId}-error` : undefined}
           onFocus={() => setFocused(true)}
           onBlur={dismiss}
           onClick={() => setFocused(true)}
@@ -158,10 +162,25 @@ export function BingeTitleAdder({ items, disabled, onAdd }: Props) {
               return;
             }
             if (!open) setFocused(true);
+            const term = bingeTitleSearchTerm(text);
+            if (retrying.current === term) return;
+            if (matchesAreForText && search.error) {
+              request.current++;
+              retrying.current = term;
+              void search.refetch().finally(() => {
+                if (retrying.current === term) retrying.current = null;
+              });
+              return;
+            }
             if (!matchesAreForText || search.isPending) void addFirstMatchForText();
           }}
         />
       </InputGroup>
+      {error ? (
+        <p id={`${listId}-error`} className="text-error-text m-0 text-xs">
+          {error}
+        </p>
+      ) : null}
       {open ? (
         <div
           id={listId}
@@ -173,8 +192,10 @@ export function BingeTitleAdder({ items, disabled, onAdd }: Props) {
             desktop && items.length >= 2 ? "absolute inset-x-0 top-full mt-1 max-h-60" : "relative",
           )}
         >
-          {!pastedId && search.error ? (
-            <p className="text-error-text m-0 p-2 text-sm">{searchErrorMessage(search.error)}</p>
+          {!pastedId && matchesAreForText && search.error ? (
+            <p role="alert" className="text-error-text m-0 p-2 text-sm">
+              {searchErrorMessage(search.error)}. press Enter to retry.
+            </p>
           ) : results.length ? (
             results.map((pick) => {
               const duplicate = added(pick);

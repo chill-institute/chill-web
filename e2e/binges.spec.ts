@@ -284,6 +284,186 @@ test.describe("binge curation", () => {
     await expect(section.getByRole("button", { name: "Edit this binge" })).toHaveCount(0);
   });
 
+  test("double-clicking delete keeps the binge and sends no delete request", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      appScenarioMethods({
+        ListBinges: bingesResponse([latest], { canCurate: true, curatorName: "the night shift" }),
+      }),
+    );
+    const deletes = await routeInSequence(authenticatedPage, "DeleteBinge", [
+      deleteBingeResponse(),
+    ]);
+    await authenticatedPage.goto("/");
+    await bingeSection(authenticatedPage).getByRole("button", { name: "Edit this binge" }).click();
+    const editor = authenticatedPage.getByRole("dialog");
+    const remove = editor.getByRole("button", { name: "delete", exact: true });
+    await remove.dblclick();
+    await expect(remove).toBeVisible();
+    await remove.click();
+    await expect(editor.getByRole("button", { name: "keep editing" })).toBeFocused();
+    await authenticatedPage.keyboard.press("Escape");
+    await expect(remove).toBeVisible();
+    expect(deletes()).toBe(0);
+  });
+
+  test("dirty dismissal keeps the edited note until explicit discard", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      appScenarioMethods({
+        ListBinges: bingesResponse([latest], { canCurate: true, curatorName: "the night shift" }),
+      }),
+    );
+    await authenticatedPage.goto("/");
+    const edit = bingeSection(authenticatedPage).getByRole("button", { name: "Edit this binge" });
+    await edit.click();
+    const editor = authenticatedPage.getByRole("dialog");
+    const note = editor.getByLabel("note for Synthetic Feature Alpha");
+    await note.fill("keep this note");
+    const keep = editor.getByRole("button", { name: "keep editing" });
+    for (const dismiss of [
+      () => note.press("Escape"),
+      () => authenticatedPage.mouse.click(5, 5),
+      () => editor.getByRole("button", { name: "Close binge editor" }).click(),
+      () => editor.getByRole("button", { name: "cancel" }).click(),
+    ]) {
+      await dismiss();
+      await expect(keep).toBeFocused();
+      await keep.click();
+      await expect(note).toHaveValue("keep this note");
+    }
+    await note.press("Escape");
+    await editor.getByRole("button", { name: "discard changes" }).click();
+    await expect(editor).toHaveCount(0);
+    await edit.click();
+    await expect(note).toHaveValue("start here, no spoilers");
+    await note.press("Escape");
+    await expect(editor).toHaveCount(0);
+  });
+
+  test("retry after a rate limit saves the current note without repeating a successful rename", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      appScenarioMethods({
+        ListBinges: bingesResponse([latest], { canCurate: true, curatorName: "the night shift" }),
+      }),
+    );
+    const names = await routeInSequence(authenticatedPage, "SetBingeCuratorName", [
+      setBingeCuratorNameResponse("Day Shift"),
+    ]);
+    const updates = await routeInSequence(authenticatedPage, "UpdateBinge", [
+      {
+        ...connectError(429, "resource_exhausted", "rate limited"),
+        headers: {
+          "Access-Control-Expose-Headers": "Chill-Error-Code",
+          "Chill-Error-Code": "account_rate_limited",
+        },
+      },
+      updateBingeResponse(
+        binge({ curatorName: "Day Shift", items: [bingeItem({ comment: "revised note" })] }),
+      ),
+    ]);
+    await authenticatedPage.goto("/");
+    await bingeSection(authenticatedPage).getByRole("button", { name: "Edit this binge" }).click();
+    const editor = authenticatedPage.getByRole("dialog");
+    await editor.getByRole("button", { name: "change" }).click();
+    await editor.getByLabel("your curator name").fill("Day Shift");
+    const note = editor.getByLabel("note for Synthetic Feature Alpha");
+    await note.fill("first draft");
+    const save = editor.getByRole("button", { name: "save binge" });
+    await save.click();
+    await expect(editor.getByRole("alert")).toContainText("Too many requests");
+    await expect(editor.getByRole("button", { name: "retry" })).toHaveCount(0);
+    await expect(note).toHaveValue("first draft");
+    await note.fill("revised note");
+    expect(updates()).toBe(1);
+    const retry = authenticatedPage.waitForRequest(/UserService\/UpdateBinge/);
+    await save.click();
+    expect((await retry).postDataJSON().items[0]).toEqual({
+      imdbId: "tt9000001",
+      comment: "revised note",
+    });
+    await expect(editor).toHaveCount(0);
+    expect(names()).toBe(1);
+    expect(updates()).toBe(2);
+  });
+
+  test("Enter retries the same failed title search before adding a choice", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      appScenarioMethods({
+        ListBinges: bingesResponse([], { canCurate: true, curatorName: "the night shift" }),
+      }),
+    );
+    const searches = await routeInSequence(authenticatedPage, "SearchBingeTitles", [
+      connectError(500, "internal", "search failed"),
+      searchBingeTitlesResponse([{ imdbId: "tt9100001", title: "Signal Fires", year: 2001 }]),
+    ]);
+    await authenticatedPage.goto("/");
+    await bingeSection(authenticatedPage).getByRole("button", { name: "new binge" }).click();
+    const editor = authenticatedPage.getByRole("dialog");
+    const field = editor.getByRole("combobox");
+    await field.fill("signal");
+    await expect(editor.getByRole("alert")).toContainText("press Enter to retry");
+    const retry = authenticatedPage.waitForRequest(/UserService\/SearchBingeTitles/);
+    await field.press("Enter");
+    expect((await retry).postDataJSON()).toMatchObject({ query: "signal" });
+    await expect(editor.getByRole("option")).toContainText("Signal Fires");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("signal");
+    const rows = editor.locator('[data-slot="binge-editor-item"]');
+    await expect(rows).toHaveCount(0);
+    await field.press("Enter");
+    await expect(rows).toHaveCount(1);
+    expect(searches()).toBe(2);
+  });
+
+  test("publish focuses and describes the first invalid field in editor order", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(appScenarioMethods({ ListBinges: bingesResponse([], { canCurate: true }) }));
+    await authenticatedPage.goto("/");
+    await bingeSection(authenticatedPage).getByRole("button", { name: "new binge" }).click();
+    const editor = authenticatedPage.getByRole("dialog");
+    const publish = editor.getByRole("button", { name: "publish binge" });
+    const title = editor.getByLabel("title", { exact: true });
+    const blurb = editor.getByLabel("blurb", { exact: true });
+    const name = editor.getByLabel("your curator name");
+    const field = editor.getByRole("combobox");
+    await blurb.fill("x".repeat(1001));
+    await publish.click();
+    await expect(title).toBeFocused();
+    await expect(title).toHaveAccessibleDescription("give the binge a title");
+    await title.fill("Mine");
+    await publish.click();
+    await expect(blurb).toBeFocused();
+    await expect(blurb).toHaveAccessibleDescription("keep the blurb under 1000 characters");
+    await blurb.fill("");
+    await publish.click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAccessibleDescription("pick a name of at least 2 characters");
+    await name.fill("Night Shift");
+    await publish.click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleDescription("add at least one title");
+    await field.fill("tt9000001");
+    await field.press("Enter");
+    const note = editor.getByLabel("note for tt9000001");
+    await note.fill("x".repeat(501));
+    await publish.click();
+    await expect(note).toBeFocused();
+    await expect(note).toHaveAccessibleDescription("keep the comment under 500 characters");
+  });
+
   test("a curator publishes a new binge", async ({ authenticatedPage, mockRpc }) => {
     const published = binge({ id: "binge-new", title: "Fresh binge", blurb: "Just added." });
     await mockRpc(
@@ -713,6 +893,8 @@ test.describe("binge curation", () => {
     await expect(editor.getByLabel("title", { exact: true })).toHaveValue("Keep me");
     await expect(editor.locator('[data-slot="binge-editor-item"]')).toHaveCount(1);
     await editor.getByRole("button", { name: "cancel" }).click();
+    await editor.getByRole("button", { name: "discard changes" }).click();
+    await expect(editor).toHaveCount(0);
     await expect(section.getByRole("heading", { name: "Signals in the dark" })).toBeVisible();
   });
 
@@ -863,6 +1045,9 @@ test.describe("binge curation", () => {
     await expect(rows.nth(0)).not.toContainText("not found");
     await expect(rows.nth(1)).toContainText("Synthetic Show Gamma");
     await expect(rows.nth(1)).toContainText("not found: this title could not be resolved");
+    const remove = editor.getByRole("button", { name: "remove Synthetic Show Gamma" });
+    await expect(remove).toBeFocused();
+    await expect(remove).toHaveAccessibleDescription("not found: this title could not be resolved");
     await expect(rows.nth(2)).toContainText("tt9999999");
     await expect(rows.nth(2)).toContainText("not found: this title could not be resolved");
     await expect(editor.getByLabel("title", { exact: true })).toHaveValue("Keep this title");
@@ -900,6 +1085,8 @@ test.describe("binge curation", () => {
     await editor.getByRole("button", { name: "publish binge" }).click();
 
     await expect(editor.getByText("that name is already taken")).toBeVisible();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAccessibleDescription("that name is already taken");
     await expect(name).toHaveAttribute("aria-invalid", "true");
     await expect(editor.getByRole("alert")).toHaveCount(0);
 

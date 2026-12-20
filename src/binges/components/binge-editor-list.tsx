@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { GripVertical, Trash2 } from "lucide-react";
 
 import { bingeMediaTypeLabel, type BingeItemDraft } from "@/binges/lib/types";
@@ -9,6 +9,7 @@ import { InlineNote } from "@/ui/components/inline-edit";
 type Props = {
   items: BingeItemDraft[];
   itemErrors: Record<string, string>;
+  unresolvedErrors: Record<string, string>;
   disabled: boolean;
   onComment: (key: string, comment: string) => void;
   onRemove: (key: string) => void;
@@ -20,12 +21,19 @@ const ROW_SELECTOR = '[data-slot="binge-editor-item"]';
 export function BingeEditorList({
   items,
   itemErrors,
+  unresolvedErrors,
   disabled,
   onComment,
   onRemove,
   onMove,
 }: Props) {
   const listRef = useRef<HTMLOListElement>(null);
+  const count = useRef(items.length);
+  useLayoutEffect(() => {
+    if (items.length > count.current)
+      listRef.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
+    count.current = items.length;
+  }, [items.length]);
   const [drag, setDrag] = useState<{ key: string; to: number } | null>(null);
   const dropIndex = (clientY: number, from: number) => {
     const rows = Array.from(listRef.current?.querySelectorAll(ROW_SELECTOR) ?? []);
@@ -70,7 +78,9 @@ export function BingeEditorList({
         const name = item.title || item.imdbId;
         const kind = bingeMediaTypeLabel(item.mediaType);
 
-        const error = itemErrors[item.key];
+        const commentError = itemErrors[item.key];
+        const error = commentError ?? unresolvedErrors[item.key];
+        const description = error ? `${item.key}-error` : undefined;
         return (
           <li
             key={item.key}
@@ -147,17 +157,25 @@ export function BingeEditorList({
               </div>
               <InlineNote
                 aria-label={`note for ${name}`}
+                aria-invalid={commentError ? true : undefined}
+                aria-describedby={commentError ? description : undefined}
                 placeholder="Add a note"
                 value={item.comment}
                 disabled={disabled}
                 rows={1}
                 onChange={(event) => onComment(item.key, event.target.value)}
               />
-              {error ? <p className="text-error-text m-0 text-xs">{error}</p> : null}
+              {error ? (
+                <p id={description} className="text-error-text m-0 text-xs">
+                  {error}
+                </p>
+              ) : null}
             </div>
             <IconButton
               type="button"
               aria-label={`remove ${name}`}
+              data-unresolved={error && !commentError ? "" : undefined}
+              aria-describedby={commentError ? undefined : description}
               disabled={disabled}
               onClick={() => onRemove(item.key)}
             >
