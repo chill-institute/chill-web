@@ -52,8 +52,11 @@ export function SearchPage() {
   const lastSearch = useLastSearchTrackers();
   const redesigned = isSearchRedesignEnabled(configQuery.data);
   const searchMode = redesigned ? "redesign" : "classic";
-  const searchReady = configQuery.status === "success";
+  const searchReady = configQuery.status === "success" && !configQuery.isPlaceholderData;
   const [trackerModalOpen, setTrackerModalOpen] = useState(false);
+  const [confirmedDisabledIndexerIds, setConfirmedDisabledIndexerIds] = useState<string[] | null>(
+    null,
+  );
   const trackerReturnFocus = useRef<HTMLElement | null>(null);
   const {
     filters,
@@ -72,6 +75,13 @@ export function SearchPage() {
       (indexer) => indexer.enabled && !disabled.has(indexer.id),
     );
   }, [indexersQuery.data, appSettings?.disabledIndexerIds]);
+  const confirmedDisabledList = confirmedDisabledIndexerIds ?? appSettings?.disabledIndexerIds;
+  const streamEnabledIndexers = useMemo(() => {
+    const disabled = new Set(confirmedDisabledList ?? []);
+    return (indexersQuery.data ?? []).filter(
+      (indexer) => indexer.enabled && !disabled.has(indexer.id),
+    );
+  }, [indexersQuery.data, confirmedDisabledList]);
   const searchGeneration = useSearchGeneration();
   const searchSourceKey = useMemo(
     () => JSON.stringify([searchGeneration, enabledIndexers.map((indexer) => indexer.id).sort()]),
@@ -86,13 +96,15 @@ export function SearchPage() {
   );
   const streamSearch = useSearchStream({
     query: submittedQuery,
-    enabledIndexers,
+    enabledIndexers: streamEnabledIndexers,
     generation: searchGeneration,
     mode: searchMode,
     enabled: searchReady && redesigned,
   });
   const searchState = redesigned ? streamSearch : classicSearchState;
-  const streamError = redesigned ? streamSearch.error : null;
+  const streamActive =
+    searchReady && redesigned && submittedQuery.length > 0 && streamEnabledIndexers.length > 0;
+  const streamError = streamActive ? streamSearch.error : null;
   const behavior = appSettings?.searchResultDisplayBehavior;
   const isFastestMode = !redesigned && behavior === SearchResultDisplayBehavior.FASTEST;
   const fastestMode = useFastestMode(isFastestMode, submittedQuery, searchState, searchSourceKey);
@@ -355,14 +367,14 @@ export function SearchPage() {
 
       return (
         <>
-          {redesigned && streamError && displayedResults.length > 0 ? (
+          {streamActive && streamError && displayedResults.length > 0 ? (
             <SearchStreamError
               error={streamError}
               onRetry={() => startSearchGeneration(queryClient)}
               className="mx-auto w-full max-w-7xl"
             />
           ) : null}
-          {redesigned && streamSearch.hiddenCount > 0 ? (
+          {streamActive && streamSearch.hiddenCount > 0 ? (
             <SearchStreamUpdate
               hiddenCount={streamSearch.hiddenCount}
               onUpdate={streamSearch.reveal}
@@ -377,8 +389,17 @@ export function SearchPage() {
             indexers={indexers}
             disabledIndexerIds={effective.disabledIndexerIds}
             onChange={(disabledIndexerIds) => {
-              saveConfigMutation.mutate((settings) =>
-                applyChillSettingsPatch(settings, { disabledIndexerIds }),
+              const previousConfirmed = confirmedDisabledList ?? [];
+              setConfirmedDisabledIndexerIds(previousConfirmed);
+              saveConfigMutation.mutate(
+                (settings) => applyChillSettingsPatch(settings, { disabledIndexerIds }),
+                {
+                  onSuccess: (saved) => {
+                    setConfirmedDisabledIndexerIds(
+                      saved.search?.disabledIndexerIds ?? disabledIndexerIds,
+                    );
+                  },
+                },
               );
             }}
             disabled={saveConfigMutation.isPending}

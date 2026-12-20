@@ -1,4 +1,4 @@
-import { create, toBinary, toJson, type MessageInitShape } from "@bufbuild/protobuf";
+import { create, toBinary, toJson, toJsonString, type MessageInitShape } from "@bufbuild/protobuf";
 import { base64Encode } from "@bufbuild/protobuf/wire";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import {
@@ -104,7 +104,7 @@ function moviesRSSFeedURL(source: MoviesSource, authToken = "test-token"): strin
   return `https://api.chill.institute/rss/movies/${moviesSourcePath(source)}?auth_token=${encodeURIComponent(authToken)}`;
 }
 
-export function userSettings(init?: ConfigInit) {
+function buildUserSettings(init?: ConfigInit) {
   const {
     codecFilters,
     disabledIndexerIds,
@@ -124,39 +124,47 @@ export function userSettings(init?: ConfigInit) {
     catalog,
     download,
   } = init ?? {};
-  return toJson(
-    UserSettingsSchema,
-    create(UserSettingsSchema, {
-      search: create(SearchSettingsSchema, {
-        codecFilters: codecFilters ?? search?.codecFilters ?? [],
-        disabledIndexerIds: disabledIndexerIds ?? search?.disabledIndexerIds ?? [],
-        filterNastyResults: filterNastyResults ?? search?.filterNastyResults ?? true,
-        filterResultsWithNoSeeders:
-          filterResultsWithNoSeeders ?? search?.filterResultsWithNoSeeders ?? false,
-        otherFilters: otherFilters ?? search?.otherFilters ?? [],
-        rememberQuickFilters: rememberQuickFilters ?? search?.rememberQuickFilters ?? false,
-        resolutionFilters: resolutionFilters ?? search?.resolutionFilters ?? [],
-        searchRedesign: searchRedesign ?? search?.searchRedesign,
-        searchResultDisplayBehavior:
-          searchResultDisplayBehavior ??
-          search?.searchResultDisplayBehavior ??
-          SearchResultDisplayBehavior.FASTEST,
-        searchResultTitleBehavior:
-          searchResultTitleBehavior ??
-          search?.searchResultTitleBehavior ??
-          SearchResultTitleBehavior.TEXT,
-        sortBy: sortBy ?? search?.sortBy ?? SortBy.SEEDERS,
-        sortDirection: sortDirection ?? search?.sortDirection ?? SortDirection.DESC,
-      }),
-      catalog: create(CatalogSettingsSchema, {
-        sort: catalog?.sort,
-        moviesSource: moviesSource ?? catalog?.moviesSource ?? MoviesSource.IMDB_MOVIEMETER,
-        tvShowsSource:
-          tvShowsSource ?? catalog?.tvShowsSource ?? TVShowsSource.TV_SHOWS_SOURCE_NETFLIX,
-      }),
-      download: create(DownloadSettingsSchema, download),
+  return create(UserSettingsSchema, {
+    search: create(SearchSettingsSchema, {
+      codecFilters: codecFilters ?? search?.codecFilters ?? [],
+      disabledIndexerIds: disabledIndexerIds ?? search?.disabledIndexerIds ?? [],
+      filterNastyResults: filterNastyResults ?? search?.filterNastyResults ?? true,
+      filterResultsWithNoSeeders:
+        filterResultsWithNoSeeders ?? search?.filterResultsWithNoSeeders ?? false,
+      otherFilters: otherFilters ?? search?.otherFilters ?? [],
+      rememberQuickFilters: rememberQuickFilters ?? search?.rememberQuickFilters ?? false,
+      resolutionFilters: resolutionFilters ?? search?.resolutionFilters ?? [],
+      searchRedesign: searchRedesign ?? search?.searchRedesign,
+      searchResultDisplayBehavior:
+        searchResultDisplayBehavior ??
+        search?.searchResultDisplayBehavior ??
+        SearchResultDisplayBehavior.FASTEST,
+      searchResultTitleBehavior:
+        searchResultTitleBehavior ??
+        search?.searchResultTitleBehavior ??
+        SearchResultTitleBehavior.TEXT,
+      sortBy: sortBy ?? search?.sortBy ?? SortBy.SEEDERS,
+      sortDirection: sortDirection ?? search?.sortDirection ?? SortDirection.DESC,
     }),
-  );
+    catalog: create(CatalogSettingsSchema, {
+      sort: catalog?.sort,
+      moviesSource: moviesSource ?? catalog?.moviesSource ?? MoviesSource.IMDB_MOVIEMETER,
+      tvShowsSource:
+        tvShowsSource ?? catalog?.tvShowsSource ?? TVShowsSource.TV_SHOWS_SOURCE_NETFLIX,
+    }),
+    download: create(DownloadSettingsSchema, download),
+  });
+}
+
+export function userSettings(init?: ConfigInit) {
+  return toJson(UserSettingsSchema, buildUserSettings(init));
+}
+
+export function cachedUserSettings(init?: ConfigInit) {
+  return toJsonString(UserSettingsSchema, buildUserSettings(init), {
+    alwaysEmitImplicit: true,
+    enumAsInteger: true,
+  });
 }
 
 export function indexer(init?: IndexerInit) {

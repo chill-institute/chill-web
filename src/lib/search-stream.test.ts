@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  IndexerStatSchema,
   SearchCompletion,
   SearchResultSchema,
   SearchStreamDoneSchema,
@@ -89,7 +90,11 @@ function previewReady(sequence: number) {
   });
 }
 
-function done(sequence: number, totalResults: bigint) {
+function done(
+  sequence: number,
+  totalResults: bigint,
+  indexerStats: ReturnType<typeof indexerStat>[] = [],
+) {
   return create(SearchStreamEventSchema, {
     sequence: BigInt(sequence),
     event: {
@@ -97,9 +102,14 @@ function done(sequence: number, totalResults: bigint) {
       value: create(SearchStreamDoneSchema, {
         completion: SearchCompletion.FINAL,
         totalResults,
+        indexerStats,
       }),
     },
   });
+}
+
+function indexerStat(id: string, resultCount: number, elapsedMs = 0, error = "") {
+  return create(IndexerStatSchema, { id, name: id, resultCount, elapsedMs, error });
 }
 
 function failure(sequence: number, options: { retryable?: boolean; message?: string } = {}) {
@@ -246,6 +256,78 @@ describe("search stream state machine", () => {
       "https://tgx.example/dl/1",
     ]);
     expect(selectSearchStreamView(state).results).toHaveLength(2);
+  });
+
+  it("aggregates multi-query tracker events monotonically per tracker", () => {
+    let state = apply(start(), [
+      started(1, ["yts"]),
+      tracker(2, "yts", SearchTrackerEventStatus.SUCCEEDED, {
+        results: [result("a")],
+        elapsedMs: 100,
+      }),
+      tracker(3, "yts", SearchTrackerEventStatus.EMPTY),
+    ]);
+
+    expect(trackerById(state, "yts")).toMatchObject({
+      status: "succeeded",
+      count: 1,
+      failed: false,
+      pending: false,
+    });
+    expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · 1 result · 100ms");
+
+    state = apply(state, [
+      tracker(4, "yts", SearchTrackerEventStatus.SUCCEEDED, {
+        results: [result("b")],
+        elapsedMs: 200,
+      }),
+      tracker(5, "yts", SearchTrackerEventStatus.EMPTY),
+      tracker(6, "yts", SearchTrackerEventStatus.SKIPPED),
+    ]);
+
+    expect(trackerById(state, "yts")).toMatchObject({
+      status: "succeeded",
+      count: 2,
+      elapsedMs: 200,
+    });
+    expect(state.results.map((item) => item.id)).toEqual(["a", "b"]);
+    expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · 2 results · 200ms");
+  });
+
+  it("reconciles tracker status from done indexer stats when results exist", () => {
+    const state = apply(start(), [
+      started(1, ["yts", "rarbg"]),
+      tracker(2, "yts", SearchTrackerEventStatus.EMPTY),
+      done(3, 2n, [indexerStat("yts", 2, 500), indexerStat("rarbg", 0, 100)]),
+    ]);
+
+    expect(trackerById(state, "yts")).toMatchObject({
+      status: "succeeded",
+      count: 2,
+      elapsedMs: 500,
+      pending: false,
+    });
+    expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · 2 results · 500ms");
+    expect(trackerById(state, "rarbg")).toMatchObject({
+      status: "canceled",
+      count: 0,
+    });
+  });
+
+  it("ignores preview_ready before any results arrive", () => {
+    let state = apply(start(), [started(1, ["yts"]), previewReady(2)]);
+    expect(state.phase).toBe("streaming");
+    expect(state.frozenCount).toBeNull();
+    expect(selectSearchStreamView(state).hiddenCount).toBe(0);
+
+    state = apply(state, [
+      tracker(3, "yts", SearchTrackerEventStatus.SUCCEEDED, { results: [result("a")] }),
+    ]);
+    expect(selectSearchStreamView(state).results.map((item) => item.id)).toEqual(["a"]);
+
+    state = apply(state, [previewReady(4)]);
+    expect(state.phase).toBe("preview");
+    expect(state.frozenCount).toBe(1);
   });
 
   it("shows late status without adding late results or previewing", () => {
