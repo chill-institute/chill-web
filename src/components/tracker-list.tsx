@@ -70,7 +70,7 @@ function TrackerList({
   const off = new Set(disabledIndexerIds);
   const selected = indexers.filter(({ id }) => !off.has(id)).length;
   const live = liveTrackers !== undefined;
-  const statusLabel = live ? "live" : "Last search";
+  const statusLabel = live ? "live" : "last search";
   const statusColumnClassName = live ? "w-28" : "w-20";
 
   function change(ids: string[], checked: boolean) {
@@ -121,6 +121,7 @@ function TrackerList({
             : status
               ? trackerOutcome(status)
               : "—";
+        const hasStatus = !off.has(id) && statusText !== "—";
         return (
           <CheckboxField
             key={id}
@@ -129,7 +130,7 @@ function TrackerList({
             disabled={disabled}
             checked={!off.has(id)}
             aria-label={name}
-            aria-describedby={liveStatus || status ? statusId : undefined}
+            aria-describedby={hasStatus ? statusId : undefined}
             onCheckedChange={(checked) => change([id], checked)}
             fieldClassName="border-border-faint min-h-12 gap-3 border-b px-5 py-2 last:border-b-0 sm:px-6"
             labelClassName="min-w-0 flex-1"
@@ -149,8 +150,7 @@ function TrackerList({
                     {healthState ? (
                       <>
                         <span
-                          role="img"
-                          aria-label={healthState.label}
+                          aria-hidden="true"
                           title={healthState.title}
                           className={`size-1.5 shrink-0 translate-y-px rounded-full ${healthState.dotClassName}`}
                         />
