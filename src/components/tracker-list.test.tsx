@@ -158,7 +158,7 @@ describe("shared tracker list", () => {
       ],
     });
 
-    expect(html).toContain('aria-label="Degraded"');
+    expect(html).toContain('aria-hidden="true" title="Degraded: may miss results"');
     expect(html).toContain(">degraded<");
   });
 });
@@ -194,7 +194,7 @@ describe("live tracker status", () => {
     });
 
     expect(statusText(html, "yts")).toBe("7 results");
-    expect(html).toContain(">Last search</span>");
+    expect(html).toContain(">last search</span>");
   });
 });
 

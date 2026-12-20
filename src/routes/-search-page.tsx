@@ -361,6 +361,7 @@ export function SearchPage() {
           <div className="flex justify-end lg:px-2.5">
             <Button
               size="sm"
+              disabled={combined.status !== "success"}
               onClick={(event) => {
                 trackerReturnFocus.current = event.currentTarget;
                 setTrackerModalOpen(true);
