@@ -55,7 +55,7 @@ function resolvePublicSentryDsn() {
 }
 
 const release = resolveRelease();
-const version = resolveVersion();
+const version = release === "visual-test" ? "0.0.582" : resolveVersion();
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim();
 const sentryOrg = process.env.SENTRY_ORG?.trim();
 const sentryProject = process.env.SENTRY_PROJECT?.trim();

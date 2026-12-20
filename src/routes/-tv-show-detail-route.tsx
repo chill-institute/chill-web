@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 
@@ -46,6 +47,19 @@ function TVShowDetailRoute() {
       replace: true,
     });
 
+  const available = detailQuery.data?.seasons;
+  useLayoutEffect(() => {
+    if (season === undefined || !available || available.some((s) => s.seasonNumber === season))
+      return;
+    void navigate({
+      to: "/tv-shows/$id",
+      params: { id },
+      search: (prev) => ({ ...prev, season: available[0]?.seasonNumber }),
+      state: true,
+      resetScroll: false,
+      replace: true,
+    });
+  }, [season, available, id, navigate]);
   const fallbackShow =
     configQuery.status === "success" &&
     tvShowsQuery.status === "success" &&

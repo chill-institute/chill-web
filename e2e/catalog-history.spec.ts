@@ -57,7 +57,7 @@ test("movie Close restores the scrolled poster and Back leaves the catalog", asy
   await poster.click();
   await page.getByRole("button", { name: "Close movie details" }).click();
   await expect(page).toHaveURL(movieList);
-  await expect(poster).toBeFocused();
+  await expect(poster.locator("a[id^=poster-]")).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(scroll, 0);
   await page.goBack();
   await expect(page).toHaveURL("/");
@@ -78,7 +78,7 @@ test("TV Escape returns to the list after season change and reload, then Back le
   );
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(tvList);
-  await expect(poster).toBeFocused();
+  await expect(poster.locator("a[id^=poster-]")).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL("/");
 });
@@ -95,3 +95,21 @@ for (const [detail, list, label] of [
     await expect(page).toHaveURL("/");
   });
 }
+
+test("stale seasons select a real season before either read", async ({
+  authenticatedPage: page,
+}) => {
+  const requests: number[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("UserService/GetTVShowSeason"))
+      requests.push(request.postDataJSON().seasonNumber);
+  });
+  await page.goto(`/tv-shows/${show.imdbId}?season=999`);
+  await expect(page.getByRole("tab", { name: "Season 1" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page).toHaveURL(/season=1(&|$)/);
+  await expect.poll(() => requests.length).toBeGreaterThanOrEqual(2);
+  expect([...new Set(requests)]).toEqual([1]);
+});

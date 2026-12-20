@@ -63,3 +63,4 @@ function movieFixture() {
       "A field team follows a strange signal through an abandoned relay station. The lights have been out for years, but the instruments still record the same transmission every night. The team traces it to a room that does not appear on the plans. Inside, an old radio is broadcasting their own conversations from tomorrow. One by one, they hear themselves leave the station. The last voice belongs to a technician who disappeared before the team was even assembled. She asks them to leave the transmitter running until dawn.",
   });
 }
+export const UnlistedMovie = page("/movies/retired?title=Synthetic%20Feature%20Gamma%202014");

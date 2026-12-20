@@ -45,7 +45,10 @@ for (const width of [320, 390, 1280]) {
       });
       await page.goto(`/${catalog}`);
       const skeletons = page.locator("main article");
-      await expect(skeletons).toHaveCount(18);
+      await expect(skeletons).toHaveCount(10);
+      await expect(skeletons.filter({ visible: true })).toHaveCount(
+        width < 768 ? 6 : width < 1024 ? 8 : 10,
+      );
       const before = await Promise.all(
         [0, 2, 5].map((index) => stableElementBox(skeletons.nth(index))),
       );

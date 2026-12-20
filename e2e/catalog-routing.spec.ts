@@ -471,6 +471,30 @@ test.describe("catalog routing", () => {
     ).toHaveCount(0);
   });
 
+  test("rotated movie offers a search and keeps the catalog sort", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc({
+      GetUserSettings: userSettings(),
+      GetMovies: moviesResponse([aurora]),
+      GetTVShows: tvShowsResponse([]),
+    });
+
+    await authenticatedPage.goto("/movies/tt1234567?sort=rating-asc");
+
+    const dialog = authenticatedPage.getByRole("dialog", { name: "movie no longer listed" });
+    await expect(dialog.getByRole("link", { name: "search for this movie" })).toHaveAttribute(
+      "href",
+      "/search?q=tt1234567",
+    );
+    await dialog.getByRole("button", { name: "back to movies" }).click();
+    await expect(authenticatedPage).toHaveURL("/movies?sort=rating-asc");
+    await expect(
+      authenticatedPage.getByRole("heading", { name: "Something went wrong." }),
+    ).toHaveCount(0);
+  });
+
   test("closing the modal pops back to /movies and keeps catalog visible", async ({
     authenticatedPage,
     mockRpc,

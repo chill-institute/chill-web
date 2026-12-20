@@ -52,10 +52,9 @@ for (const path of ["movies", "tv-shows"]) {
     await page.reload();
     await expect(sort).toHaveValue("date-asc");
     await expect(titles).toHaveText(["Harbor", "Aurora", "Signal"]);
-    await expect(page.locator('[data-slot="poster-card"]').first()).toHaveAttribute(
-      "href",
-      /sort=date-asc/,
-    );
+    await expect(
+      page.locator('[data-slot="poster-card"]').first().locator("a[id^=poster-]"),
+    ).toHaveAttribute("href", /sort=date-asc/);
     const source = page.getByRole("combobox", {
       name: path === "movies" ? "Movie source" : "TV source",
     });

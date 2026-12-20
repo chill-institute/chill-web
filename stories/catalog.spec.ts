@@ -27,6 +27,51 @@ for (const [id, entry] of Object.entries(index.entries)) {
     await page.goto(`/iframe.html?viewMode=story&id=${id}&globals=theme:${theme}`);
     await expect(page.locator("html")).toHaveAttribute("data-story-ready", id);
     await expect(page.locator("#storybook-root")).not.toBeEmpty();
+    const dialog = page.getByRole("dialog");
+    const main = page.getByRole("main").first();
+    if (id.startsWith("pages-binges--") || id === "pages-home--binge-editor") {
+      await expect(dialog.locator("[role=combobox]")).toBeAttached();
+      await expect(dialog.getByRole("heading", { name: /binge|discard changes/i })).toHaveCount(1);
+    } else if (id.startsWith("pages-home--"))
+      await expect(main).toContainText("Welcome to The Institute");
+    if (id.startsWith("pages-search--")) await expect(main).toContainText("Search results");
+    if (id === "pages-search--results") await expect(main).toContainText("490 days");
+    if (id.startsWith("pages-catalog--")) {
+      if (id.includes("--movies") || id.includes("--tv-shows")) {
+        await expect(
+          main.getByRole("heading", {
+            name: id.includes("--movies") ? "movies" : "tv shows",
+            exact: true,
+          }),
+        ).toBeVisible();
+        if (id.endsWith("-error"))
+          await expect(main.getByRole("button", { name: "retry" })).toBeVisible();
+      } else await expect(dialog).toBeVisible();
+    }
+    if (id === "pages-catalog--movies" || id === "pages-catalog--tv-shows") {
+      const cards = page.locator("[data-slot=poster-card]");
+      await expect(cards.first().locator("a[id^=poster-]")).toHaveAccessibleName(/Synthetic/);
+      await expect(cards.locator("a button, a [role=link]")).toHaveCount(0);
+    }
+    const expectedText: Record<string, string> = {
+      "pages-public--about": "About The Institute",
+      "pages-public--privacy": "Your account",
+      "pages-public--help": "Sign in",
+      "pages-public--not-found": "page not found",
+      "pages-public--backend-unavailable": "The Institute is having a moment",
+      "pages-public--app-error": "Something went wrong.",
+      "pages-account--sign-in": "sign in with put.io",
+      "pages-account--membership-error": "active put.io membership",
+      "pages-account--session-expired": "your session expired",
+      "pages-account--provider-unavailable": "could not reach put.io",
+      "pages-account--signing-in": "Signing you in",
+      "pages-account--cli-and-mcp": "Get your chilly token",
+      "pages-account--stremio": "Watch with Stremio",
+      "pages-account--add-on-link": "install chill",
+      "pages-account--disconnect": "Disconnect Stremio?",
+    };
+    const text = expectedText[id];
+    if (text) await expect(page.locator("body")).toContainText(text);
     if (id.startsWith("pages-settings--")) {
       const name =
         id === "pages-settings--download-folder" ? /choose download folder/i : /^settings$/i;
@@ -139,4 +184,38 @@ test("the transfer warning icon follows the first line when the message wraps", 
     expect(title.height > title.line + 1).toBe(wrapped);
     expect(Math.abs(icon.y + icon.height / 2 - title.top - title.line / 2)).toBeLessThan(1);
   }
+});
+
+test("an unlisted movie keeps a searchable title", async ({ page }) => {
+  await page.goto("/iframe.html?viewMode=story&id=pages-catalog--unlisted-movie");
+  const link = page.getByRole("dialog").getByRole("link", { name: "search for this movie" });
+  await expect(link).toBeVisible();
+  expect(new URL((await link.getAttribute("href")) ?? "", page.url()).searchParams.get("q")).toBe(
+    "Synthetic Feature Gamma 2014",
+  );
+});
+
+test("rename can be canceled without leaving the editor and list changes are announced", async ({
+  page,
+}) => {
+  await page.goto("/iframe.html?viewMode=story&id=pages-home--binge-editor");
+  const dialog = page.getByRole("dialog");
+  const rename = dialog.getByRole("button", { name: "change", exact: true });
+  await rename.click();
+  const name = dialog.getByLabel("your curator name");
+  await expect(name).toBeFocused();
+  await name.fill("temporary");
+  await dialog.getByRole("button", { name: "cancel rename" }).click();
+  await expect(rename).toBeFocused();
+  await expect(dialog).toContainText("the night shift");
+  await dialog
+    .getByRole("button", { name: /^move / })
+    .first()
+    .press("ArrowDown");
+  await expect(dialog.getByRole("status")).toContainText("position 2 of 2");
+  await dialog
+    .getByRole("button", { name: /^remove / })
+    .first()
+    .click();
+  await expect(dialog.getByRole("status")).toContainText("Removed");
 });

@@ -131,8 +131,10 @@ export function appScenarioMethods(overrides?: Record<string, unknown>) {
 }
 
 function scenarioSearchResults() {
+  const uploadedAt = new Date(Date.now() - 490 * 86_400_000).toISOString();
   return [
     searchResult({
+      uploadedAt,
       id: "sr1",
       title: "Synthetic.Feature.Alpha.2010.1080p.BluRay.x264-FIXTURE",
       seeders: 200n,
@@ -141,6 +143,7 @@ function scenarioSearchResults() {
       source: "Tracker One",
     }),
     searchResult({
+      uploadedAt,
       id: "sr2",
       title: "Synthetic.Feature.Alpha.2010.2160p.WEB-DL.x265.HDR-FIXTURE",
       seeders: 80n,

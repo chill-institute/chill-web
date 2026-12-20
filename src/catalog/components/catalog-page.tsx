@@ -308,7 +308,11 @@ function MoviesContent({ query, source, sort, onPickAnotherSource }: MoviesConte
                     id={`poster-${movie.id}`}
                     state={{ catalogFrom: "/movies" }}
                     params={{ id: movie.id }}
-                    search={(prev) => prev}
+                    search={({ source, sort }) => ({
+                      source,
+                      sort,
+                      title: [movie.title, movie.year || null].filter(Boolean).join(" "),
+                    })}
                     resetScroll={false}
                   />
                 }
@@ -406,7 +410,7 @@ function staggerDelayMs(index: number) {
   return Math.min(index * 25, 350);
 }
 
-const POSTER_SKELETON_SLOTS = Array.from({ length: 18 }, (_, i) => `poster-skel-${i}`);
+const POSTER_SKELETON_SLOTS = Array.from({ length: 10 }, (_, i) => `poster-skel-${i}`);
 
 function PosterGridSkeleton({ tab }: { tab: CatalogTab }) {
   return (
@@ -414,7 +418,7 @@ function PosterGridSkeleton({ tab }: { tab: CatalogTab }) {
       {POSTER_SKELETON_SLOTS.map((slot) => (
         <article
           key={slot}
-          className="border-border-strong bg-surface flex flex-col overflow-hidden rounded border"
+          className="border-border-strong bg-surface flex flex-col overflow-hidden rounded border max-sm:nth-[n+7]:hidden sm:max-md:nth-[n+7]:hidden md:max-lg:nth-[n+9]:hidden"
         >
           <div className="border-border-strong relative aspect-[2/3] w-full border-b">
             <Skeleton shape="none" className="absolute inset-0" />

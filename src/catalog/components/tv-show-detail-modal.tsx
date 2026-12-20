@@ -363,7 +363,10 @@ export function TvShowDetailModal({
   const detailQuery = useTVShowDetailQuery({ imdbId });
   const show = detailQuery.data?.show ?? fallbackShow;
   const seasons = detailQuery.data?.seasons ?? EMPTY_SEASONS;
-  const resolvedSeasonNumber = activeSeason ?? seasons[0]?.seasonNumber ?? 0;
+  const resolvedSeasonNumber =
+    seasons.find((s) => s.seasonNumber === activeSeason)?.seasonNumber ??
+    seasons[0]?.seasonNumber ??
+    0;
 
   const seasonQuery = useTVShowSeasonQuery({
     imdbId,

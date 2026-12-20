@@ -1,3 +1,6 @@
+import { sessionExpiring } from "@/auth/auth-failure";
+import { useProfileQuery } from "@/auth/queries/profile";
+import { preserveDraft, type InterruptedDraft } from "../lib/interrupted-draft";
 import { holdBackgroundUpdates } from "@/lib/pwa-update";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -34,6 +37,7 @@ import { Input } from "@/ui/components/ui/input";
 
 type Props = {
   binge?: Binge;
+  recovered?: InterruptedDraft;
   curatorName: string | undefined;
   onClose: () => void;
   onSaved: (binge: Binge) => void;
@@ -90,6 +94,7 @@ function requestMessage(error: unknown): string | null {
 export function BingeEditor({
   binge,
   curatorName: initialName,
+  recovered,
   onClose,
   onSaved,
   onDeleted,
@@ -97,14 +102,27 @@ export function BingeEditor({
   const [curatorName, setCuratorName] = useState(initialName ?? "");
   const [base, setBase] = useState<Binge | undefined>(binge);
   const [draftVersion, setDraftVersion] = useState(0);
-  const [draft, setDraft] = useState<BingeDraft>(() => bingeToDraft(binge, newItemKey));
+  const [draft, setDraft] = useState<BingeDraft>(() =>
+    recovered
+      ? {
+          ...recovered.draft,
+          items: recovered.draft.items.map((item) => ({ ...item, key: newItemKey() })),
+        }
+      : bingeToDraft(binge, newItemKey),
+  );
   const [attempt, setAttempt] = useState(0);
   const [confirmation, setConfirmation] = useState<"delete" | "discard" | null>(null);
   const fields = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
-  const [editingName, setEditingName] = useState(curatorName.trim().length === 0);
-  const [nameDraft, setNameDraft] = useState(curatorName);
+  const [editingName, setEditingName] = useState(
+    curatorName.trim().length === 0 || (recovered !== undefined && recovered.name !== curatorName),
+  );
+  const [nameDraft, setNameDraft] = useState(recovered?.name ?? curatorName);
+  const profile = useProfileQuery();
+  const [expired, setExpired] = useState(false);
+  const [announcement, announce] = useState(recovered ? "Draft restored" : "");
+  const rename = useRef<HTMLButtonElement>(null);
   const save = useSaveBinge();
   const remove = useDeleteBinge();
   const setName = useSetCuratorName();
@@ -124,6 +142,18 @@ export function BingeEditor({
       const original = base?.items[index];
       return item.imdbId !== original?.imdbId || item.comment !== original.comment;
     });
+
+  useLayoutEffect(() => {
+    if (!dirty) return;
+    function interrupt(event: Event) {
+      if (!preserveDraft(profile.data?.userId, base, draft, nameDraft)) {
+        event.preventDefault();
+        setExpired(true);
+      }
+    }
+    window.addEventListener(sessionExpiring, interrupt);
+    return () => window.removeEventListener(sessionExpiring, interrupt);
+  }, [dirty, profile.data?.userId, base, draft, nameDraft]);
 
   const requestClose = () => {
     if (busy) return;
@@ -150,6 +180,8 @@ export function BingeEditor({
     }));
   const removeItem = (key: string) => {
     const index = draft.items.findIndex((item) => item.key === key);
+    const removed = draft.items[index];
+    if (removed) announce(`Removed ${removed.title || removed.imdbId}`);
     const next = draft.items[index + 1] ?? draft.items[index - 1];
     const target = next ? '[data-handle="' + next.key + '"]' : '[role="combobox"]';
     fields.current?.querySelector<HTMLElement>(target)?.focus();
@@ -246,19 +278,20 @@ export function BingeEditor({
 
   return (
     <ResponsiveModal
+      visibleTitle
       open
       onOpenChange={(open) => !open && requestClose()}
       title={editing ? "Edit binge" : "New binge"}
       description="Title, blurb, and the movies and shows that make up this binge"
       desktopContentClassName="fixed top-6 left-1/2 max-h-[calc(100dvh-48px)] w-[min(100vw-2rem,760px)] -translate-x-1/2"
       desktopContentVariant="panel"
-      drawerContentClassName="max-h-[92dvh] overflow-hidden"
+      drawerContentClassName="data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:mt-0 overflow-hidden"
       drawerContentVariant="raised"
       drawerProps={{
         onEscapeKeyDown(event) {
           if (
             event.target instanceof HTMLElement &&
-            event.target.matches('[role="combobox"][aria-expanded="true"]')
+            event.target.matches('[role="combobox"][data-results-open="true"]')
           )
             event.preventDefault();
         },
@@ -273,6 +306,9 @@ export function BingeEditor({
         }}
       >
         <div className="border-border-faint flex items-center justify-between border-b px-4 py-3 sm:px-8 sm:py-4">
+          <span className="sr-only" role="status">
+            {announcement}
+          </span>
           <h2 aria-live="polite" className="m-0 font-sans text-base font-medium tracking-normal">
             {heading}
           </h2>
@@ -348,6 +384,22 @@ export function BingeEditor({
                     if (nameTaken) setName.reset();
                   }}
                 />
+                {curatorName ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setNameDraft(curatorName);
+                      setEditingName(false);
+                      setName.reset();
+                      requestAnimationFrame(() => rename.current?.focus());
+                    }}
+                  >
+                    cancel rename
+                  </Button>
+                ) : null}
                 {shownNameError ? (
                   <p id="binge-curator-name-error" className="text-error-text m-0 text-xs">
                     {shownNameError}
@@ -361,7 +413,15 @@ export function BingeEditor({
                 <button
                   type="button"
                   className="hover-hover:hover:text-fg-1 cursor-pointer underline underline-offset-4"
-                  onClick={() => setEditingName(true)}
+                  ref={rename}
+                  onClick={() => {
+                    setEditingName(true);
+                    requestAnimationFrame(() =>
+                      fields.current
+                        ?.querySelector<HTMLInputElement>("#binge-curator-name")
+                        ?.focus(),
+                    );
+                  }}
                 >
                   change
                 </button>
@@ -415,11 +475,21 @@ export function BingeEditor({
               disabled={busy}
               onComment={(key, comment) => updateComment(key, comment)}
               onRemove={removeItem}
-              onMove={(key, to) => setDraft((prev) => moveDraftItem(prev, key, to))}
+              onMove={(key, to) => {
+                const item = draft.items.find((row) => row.key === key);
+                if (item)
+                  announce(
+                    `Moved ${item.title || item.imdbId} to position ${to + 1} of ${draft.items.length}`,
+                  );
+                setDraft((prev) => moveDraftItem(prev, key, to));
+              }}
             />
           </div>
         </div>
         <footer className="border-border-faint flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3 sm:gap-4 sm:px-8 sm:py-4">
+          {expired ? (
+            <p role="alert">Session expired. Copy your edits before signing in again.</p>
+          ) : null}
           {confirmation ? (
             <>
               {confirmation === "discard" ? (

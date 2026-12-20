@@ -14,6 +14,7 @@ export function SettingsModal({ open, returnFocusRef, onClose, children }: Setti
   const isDesktop = useIsDesktop();
   return (
     <ResponsiveModal
+      visibleTitle
       open={open}
       returnFocusRef={returnFocusRef}
       onOpenChange={(next) => {
@@ -22,7 +23,7 @@ export function SettingsModal({ open, returnFocusRef, onClose, children }: Setti
       title="Settings"
       description="Adjust your chill preferences, download folder, and search filters."
       desktopContentClassName="top-1/2 left-1/2 w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2"
-      drawerContentClassName="max-h-[92dvh] overflow-hidden"
+      drawerContentClassName="data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:mt-0 overflow-hidden"
       drawerContentVariant="raised"
     >
       <section

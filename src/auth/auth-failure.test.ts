@@ -57,6 +57,7 @@ describe("redirectToSignInOnAuthFailure", () => {
     sessionStorage.set("chill.auth_callback", "/results?q=aurora");
     replaceSpy = vi.fn();
     vi.stubGlobal("window", {
+      dispatchEvent: () => true,
       location: {
         pathname: "/search",
         search: "?q=aurora",
@@ -97,6 +98,7 @@ describe("redirectToSignInOnAuthFailure", () => {
     for (const pathname of ["/sign-out", "/auth/success", "//evil.test/path"]) {
       replaceSpy.mockClear();
       vi.stubGlobal("window", {
+        dispatchEvent: () => true,
         location: { pathname, search: "?q=aurora", hash: "", replace: replaceSpy },
         localStorage: {
           getItem: (k: string) => localStorage.get(k) ?? null,
@@ -133,6 +135,7 @@ describe("redirectToSignInOnAuthFailure", () => {
 
   it("does not loop back when already on /sign-in or /sign-out", () => {
     vi.stubGlobal("window", {
+      dispatchEvent: () => true,
       location: { pathname: "/sign-in", search: "", hash: "", replace: replaceSpy },
       localStorage: {
         getItem: (k: string) => localStorage.get(k) ?? null,

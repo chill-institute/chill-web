@@ -15,7 +15,11 @@ export const Failed = page(path, { failure: "Search" });
 export const MissingLink = page(path, {
   responses: {
     Search: searchResponse("synthetic", [
-      searchResult({ title: "Synthetic Feature Alpha 2010", link: "" }),
+      searchResult({
+        uploadedAt: new Date(Date.now() - 490 * 86_400_000).toISOString(),
+        title: "Synthetic Feature Alpha 2010",
+        link: "",
+      }),
     ]),
   },
 });

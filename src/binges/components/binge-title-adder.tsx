@@ -70,13 +70,17 @@ export function BingeTitleAdder({ error, items, disabled, onAdd }: Props) {
   const pending = searching && (!matchesAreForText || search.isPending || search.isFetching);
   const open = focused && (pastedId !== "" || (searching && text.length > 0));
   const added = (pick: BingeTitlePick) => items.some((item) => item.imdbId === pick.imdbId);
-  const results = pastedId ? [pastedTitlePick(pastedId)] : matches;
-  const choices =
-    pastedId || (matchesAreForText && !search.error) ? results.filter((pick) => !added(pick)) : [];
+  const results = pastedId
+    ? [pastedTitlePick(pastedId)]
+    : matchesAreForText && !search.error
+      ? matches
+      : [];
+  const choices = results.filter((pick) => !added(pick));
   const active = choices[highlight] ?? choices[0];
   const optionId = (pick: BingeTitlePick) => listId + "-" + pick.imdbId;
   const dismiss = () => {
     request.current++;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
     setFocused(false);
   };
 
@@ -112,9 +116,20 @@ export function BingeTitleAdder({ error, items, disabled, onAdd }: Props) {
           id={`${listId}-input`}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${listId}-error` : undefined}
-          onFocus={() => setFocused(true)}
-          onBlur={dismiss}
-          onClick={() => setFocused(true)}
+          onFocus={() => {
+            setFocused(true);
+            setQuery(text);
+          }}
+          onBlur={() => {
+            dismiss();
+            setQuery("");
+          }}
+          onClick={() => {
+            if (!focused) {
+              setFocused(true);
+              setQuery(text);
+            }
+          }}
           aria-activedescendant={open && active ? optionId(active) : undefined}
           placeholder={
             desktop
@@ -122,10 +137,11 @@ export function BingeTitleAdder({ error, items, disabled, onAdd }: Props) {
               : "Search or paste an IMDb link"
           }
           value={text}
-          aria-controls={listId}
+          aria-controls={open && results.length ? listId : undefined}
           aria-autocomplete="list"
           role="combobox"
-          aria-expanded={open}
+          data-results-open={open}
+          aria-expanded={open && results.length > 0}
           disabled={disabled}
           autoComplete="off"
           spellCheck={false}
@@ -183,8 +199,8 @@ export function BingeTitleAdder({ error, items, disabled, onAdd }: Props) {
       ) : null}
       {open ? (
         <div
-          id={listId}
-          role="listbox"
+          id={results.length ? listId : undefined}
+          role={results.length ? "listbox" : undefined}
           aria-busy={pending ? true : undefined}
           onMouseDown={(event) => event.preventDefault()}
           className={cn(
@@ -208,13 +224,13 @@ export function BingeTitleAdder({ error, items, disabled, onAdd }: Props) {
                   id={optionId(pick)}
                   tabIndex={-1}
                   aria-selected={active === pick}
-                  disabled={duplicate || (!pastedId && !matchesAreForText)}
+                  disabled={duplicate}
                   onPointerMove={() => {
                     const index = choices.indexOf(pick);
                     if (index >= 0) setHighlight(index);
                   }}
                   onClick={() => add(pick)}
-                  className="aria-selected:bg-hover flex w-full cursor-pointer items-center gap-3 rounded-sm p-2 text-left disabled:cursor-default disabled:opacity-60"
+                  className="aria-selected:bg-hover flex w-full cursor-pointer items-center gap-3 rounded-sm p-2 text-left disabled:cursor-default disabled:bg-surface-2"
                 >
                   {pastedId ? (
                     <span className="text-sm">
@@ -253,11 +269,13 @@ export function BingeTitleAdder({ error, items, disabled, onAdd }: Props) {
               );
             })
           ) : pending ? (
-            <p className="text-fg-3 m-0 flex items-center gap-2 px-2.5 py-2 text-xs">
+            <p role="status" className="text-fg-3 m-0 flex items-center gap-2 px-2.5 py-2 text-xs">
               <Spinner className="size-3" /> searching…
             </p>
           ) : (
-            <p className="text-fg-3 m-0 px-2.5 py-2 text-xs">no titles found</p>
+            <p role="status" className="text-fg-3 m-0 px-2.5 py-2 text-xs">
+              no titles found
+            </p>
           )}
         </div>
       ) : null}

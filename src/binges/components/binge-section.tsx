@@ -1,4 +1,11 @@
-import { useState, type CSSProperties } from "react";
+import { useProfileQuery } from "@/auth/queries/profile";
+import {
+  clearDraft,
+  pendingDraft,
+  resumeDraft,
+  type InterruptedDraft,
+} from "../lib/interrupted-draft";
+import { useLayoutEffect, useState, type CSSProperties } from "react";
 import { cn } from "@/ui/lib/cn";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { HandHeart, Pencil, Plus, Star } from "lucide-react";
@@ -26,8 +33,25 @@ const BINGE_INDEX_PREVIEW = 20;
 
 type Overlay =
   | { kind: "none" }
-  | { kind: "editor"; binge?: Binge }
+  | { kind: "editor"; binge?: Binge; recovered?: InterruptedDraft }
   | { kind: "item"; item: BingeItem };
+
+function ResumeEditor({
+  saved,
+  onResume,
+}: {
+  saved: InterruptedDraft;
+  onResume: (overlay: Overlay) => void;
+}) {
+  const profile = useProfileQuery();
+  useLayoutEffect(() => {
+    if (!profile.data) return;
+    const restored = resumeDraft(saved, profile.data.userId);
+    clearDraft();
+    onResume(restored ? { kind: "editor", ...restored } : { kind: "none" });
+  }, [saved, profile.data, onResume]);
+  return null;
+}
 
 export function BingeSection() {
   const { binge: requestedId, curator } = routeApi.useSearch();
@@ -38,6 +62,7 @@ export function BingeSection() {
   const wantsOther = !curatorFilter && requestedId !== undefined && requestedId !== latest?.id;
   const bingeQuery = useBingeQuery(wantsOther ? requestedId : undefined);
   const [overlay, setOverlay] = useState<Overlay>({ kind: "none" });
+  const [interrupted, setInterrupted] = useState(pendingDraft);
   const forgetBinge = useForgetBinge();
 
   const showBinge = (id: string | undefined) =>
@@ -129,9 +154,19 @@ export function BingeSection() {
         body
       )}
 
+      {canCurate && interrupted && overlay.kind === "none" ? (
+        <ResumeEditor
+          saved={interrupted}
+          onResume={(next) => {
+            setInterrupted(undefined);
+            setOverlay(next);
+          }}
+        />
+      ) : null}
       {overlay.kind === "editor" ? (
         <BingeEditor
           binge={overlay.binge}
+          recovered={overlay.recovered}
           curatorName={curatorName}
           onClose={close}
           onSaved={(saved) => {

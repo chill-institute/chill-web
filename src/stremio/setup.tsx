@@ -216,12 +216,12 @@ function StremioSetup({ token }: { token: string }) {
           </Button>
         </div>
         <ResponsiveModal
+          visibleTitle
           open={confirmingDisconnect}
           onOpenChange={(open) => {
             if (!open && !disconnect.isPending) setConfirmingDisconnect(false);
           }}
           title="Disconnect Stremio?"
-          description={disconnectEffect}
           desktopContentClassName="top-1/2 left-1/2 w-[min(92vw,448px)] -translate-x-1/2 -translate-y-1/2"
           desktopContentVariant="panel"
         >

@@ -14,6 +14,7 @@ type ResponsiveModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  visibleTitle?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
   description?: string;
   desktopContentClassName?: string;
@@ -34,6 +35,7 @@ export function ResponsiveModal({
   open,
   onOpenChange,
   title,
+  visibleTitle,
   returnFocusRef,
   description,
   desktopContentClassName,
@@ -63,7 +65,9 @@ export function ResponsiveModal({
           variant={desktopContentVariant}
           className={desktopContentClassName}
         >
-          <DialogTitle className="sr-only">{title}</DialogTitle>
+          <DialogTitle aria-hidden={visibleTitle} className="sr-only">
+            {title}
+          </DialogTitle>
           {description ? (
             <DialogDescription className="sr-only">{description}</DialogDescription>
           ) : null}
@@ -96,7 +100,9 @@ export function ResponsiveModal({
         variant={drawerContentVariant}
         className={drawerContentClassName}
       >
-        <DrawerTitle className="sr-only">{title}</DrawerTitle>
+        <DrawerTitle aria-hidden={visibleTitle} className="sr-only">
+          {title}
+        </DrawerTitle>
         {description ? (
           <DrawerDescription className="sr-only">{description}</DrawerDescription>
         ) : null}

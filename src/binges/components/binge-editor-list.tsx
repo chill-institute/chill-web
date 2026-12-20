@@ -111,9 +111,9 @@ export function BingeEditorList({
                 const to = dropIndex(event.clientY, index);
                 if (to !== drag.to) setDrag({ key: item.key, to });
               }}
-              onPointerUp={() => {
-                if (drag?.key === item.key && drag.to !== index)
-                  moveAndKeepFocus(item.key, drag.to);
+              onPointerUp={(event) => {
+                const to = dropIndex(event.clientY, index);
+                if (drag?.key === item.key && to !== index) moveAndKeepFocus(item.key, to);
                 setDrag(null);
               }}
               onLostPointerCapture={() => setDrag(null)}

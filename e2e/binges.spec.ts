@@ -329,7 +329,7 @@ test.describe("binge curation", () => {
       () => note.press("Escape"),
       () => authenticatedPage.mouse.click(5, 5),
       () => editor.getByRole("button", { name: "Close binge editor" }).click(),
-      () => editor.getByRole("button", { name: "cancel" }).click(),
+      () => editor.getByRole("button", { name: "cancel", exact: true }).click(),
     ]) {
       await dismiss();
       await expect(keep).toBeFocused();
@@ -686,7 +686,8 @@ test.describe("binge curation", () => {
     await expect(editor.getByRole("option", { name: /Signal Fires \(2001\)/ })).toBeVisible();
 
     await addTitle.fill("signals");
-    await expect(editor.getByRole("option", { name: /Signal Fires \(2001\)/ })).toBeDisabled();
+    await expect(editor.getByText("searching…")).toBeVisible();
+    await expect(editor.getByRole("option")).toHaveCount(0);
     await addTitle.press("Enter");
     const rows = editor.locator('[data-slot="binge-editor-item"]');
     await expect(rows).toHaveCount(0);
@@ -892,7 +893,7 @@ test.describe("binge curation", () => {
     expect(listCalls()).toBe(2);
     await expect(editor.getByLabel("title", { exact: true })).toHaveValue("Keep me");
     await expect(editor.locator('[data-slot="binge-editor-item"]')).toHaveCount(1);
-    await editor.getByRole("button", { name: "cancel" }).click();
+    await editor.getByRole("button", { name: "cancel", exact: true }).click();
     await editor.getByRole("button", { name: "discard changes" }).click();
     await expect(editor).toHaveCount(0);
     await expect(section.getByRole("heading", { name: "Signals in the dark" })).toBeVisible();
@@ -1093,4 +1094,94 @@ test.describe("binge curation", () => {
     await name.fill("the day shift");
     await expect(editor.getByText("that name is already taken")).toHaveCount(0);
   });
+});
+
+for (const recovery of ["same account", "changed account", "expired", "storage full"])
+  test(`session expiry protects edits: ${recovery}`, async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    const methods = appScenarioMethods({
+      ListBinges: bingesResponse([latest], { canCurate: true, curatorName: "Night Shift" }),
+    });
+    await mockRpc(methods);
+    await page.route("**/chill.v4.UserService/SearchBingeTitles", (route) =>
+      route.fulfill(connectError(401, "unauthenticated", "expired")),
+    );
+    await page.goto("/");
+    const loaded = page.waitForResponse((r) => r.url().endsWith("/GetUserProfile"));
+    await bingeSection(page).getByRole("button", { name: "Edit this binge", exact: true }).click();
+    await loaded;
+    const dialog = page.getByRole("dialog");
+    const title = dialog.getByLabel("title", { exact: true });
+    if (recovery === "storage full")
+      await page.evaluate(() => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (this === sessionStorage && key === "chill.interrupted-binge")
+            throw new DOMException("full", "QuotaExceededError");
+          set.call(this, key, value);
+        };
+      });
+    await title.fill("Keep this draft");
+    await dialog.getByLabel("add a title").fill("gamma");
+    if (recovery === "storage full") {
+      await expect(dialog.getByText(/Copy your edits/)).toBeVisible();
+      await expect(title).toHaveValue("Keep this draft");
+      return;
+    }
+    await page.waitForURL("**/sign-in**");
+    if (recovery === "expired") await page.clock.setFixedTime(new Date(Date.now() + 31 * 60_000));
+    await routeInSequence(page, "ListBinges", [
+      bingesResponse([binge({ updatedAt: timestampFromDate(new Date("2026-11-01T12:00:00Z")) })], {
+        canCurate: true,
+        curatorName: "Night Shift",
+      }),
+    ]);
+    await page.evaluate(() => localStorage.setItem("chill.auth_token", "replacement-token"));
+    if (recovery === "changed account")
+      await page.route("**/chill.v4.UserService/GetUserProfile", (route) =>
+        route.fulfill({ json: { userId: "other" } }),
+      );
+    await page.goto("/");
+    await expect
+      .poll(() => page.evaluate(() => sessionStorage.getItem("chill.interrupted-binge")))
+      .toBeNull();
+    if (recovery === "same account") {
+      await expect(title).toHaveValue("Keep this draft");
+      await routeInSequence(page, "UpdateBinge", [updateBingeResponse(latest)]);
+      const request = page.waitForRequest(/UserService\/UpdateBinge/);
+      await dialog.getByRole("button", { name: "save binge" }).click();
+      expect((await request).postDataJSON()).toMatchObject({
+        title: "Keep this draft",
+        expectedUpdatedAt: "2026-10-20T09:00:00Z",
+      });
+    } else await expect(dialog).toHaveCount(0);
+  });
+
+test("blur cancels a pending lookup and refocusing resumes it", async ({
+  authenticatedPage: page,
+  mockRpc,
+}) => {
+  await mockRpc(
+    appScenarioMethods({
+      ListBinges: bingesResponse([latest], { canCurate: true }),
+      SearchBingeTitles: searchBingeTitlesResponse([]),
+    }),
+  );
+  let lookups = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/SearchBingeTitles")) lookups++;
+  });
+  await page.goto("/");
+  await bingeSection(page).getByRole("button", { name: "Edit this binge" }).click();
+  const field = page.getByRole("dialog").getByRole("combobox");
+  await page.clock.install();
+  await field.fill("gamma");
+  await field.press("Tab");
+  await page.clock.runFor(1000);
+  expect(lookups).toBe(0);
+  await field.focus();
+  await expect(page.getByText("no titles found")).toBeVisible();
+  expect(lookups).toBe(1);
 });

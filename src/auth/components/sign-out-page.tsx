@@ -1,3 +1,4 @@
+import { clearDraft } from "@/binges/lib/interrupted-draft";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Loader } from "lucide-react";
 
@@ -12,6 +13,7 @@ export function SignOutPage() {
   const { error } = useSearch({ from: "/sign-out" });
 
   useMountEffect(() => {
+    clearDraft();
     signOut();
     void navigate({
       to: "/sign-in",
