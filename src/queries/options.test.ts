@@ -3,15 +3,19 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   SearchSettingsSchema,
+  UserIndexerSchema,
   UserSettingsSchema,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
 import { createApi } from "@/api/api";
 import { USER_SETTINGS_QUERY_KEY } from "@/queries/keys";
+import { indexersQueryOptionsForApi } from "@/queries/options";
 import { userSettingsQueryOptions } from "@/queries/user-settings-options";
 
 import {
+  readCachedIndexers,
   readCachedSearchSettings as readCachedSettings,
+  writeCachedIndexers,
   writeCachedSettings,
 } from "@/queries/settings-cache";
 
@@ -87,6 +91,27 @@ describe("settings placeholder", () => {
     expect(observer.getCurrentResult().status).toBe("pending");
     expect(observer.getCurrentResult().data).toBeUndefined();
     observer.destroy();
+    client.clear();
+  });
+});
+
+describe("indexer query", () => {
+  it("replaces cached indexers with an empty returned list", async () => {
+    writeCachedIndexers([create(UserIndexerSchema, { id: "yts", name: "YTS", enabled: true })]);
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response('{"indexers":[]}', {
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    const api = createApi({ authToken: "test-token", baseUrl: "https://example.test" });
+    const client = new QueryClient();
+
+    const indexers = await client.fetchQuery(indexersQueryOptionsForApi(api));
+
+    expect(indexers).toEqual([]);
+    expect(readCachedIndexers()).toEqual([]);
     client.clear();
   });
 });

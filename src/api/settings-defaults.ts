@@ -98,11 +98,8 @@ function mergeSaveSearchResponse(
 ): SearchSettings | undefined {
   if (!response) return fallback;
   return create(SearchSettingsSchema, {
-    codecFilters: response.codecFilters.length > 0 ? response.codecFilters : fallback?.codecFilters,
-    disabledIndexerIds:
-      response.disabledIndexerIds.length > 0
-        ? response.disabledIndexerIds
-        : fallback?.disabledIndexerIds,
+    codecFilters: response.codecFilters,
+    disabledIndexerIds: response.disabledIndexerIds,
     filterNastyResults: mergeImplicitBool(
       fallback?.filterNastyResults,
       response,
@@ -115,17 +112,14 @@ function mergeSaveSearchResponse(
       SearchSettingsSchema.field.filterResultsWithNoSeeders,
       response.filterResultsWithNoSeeders,
     ),
-    otherFilters: response.otherFilters.length > 0 ? response.otherFilters : fallback?.otherFilters,
+    otherFilters: response.otherFilters,
     rememberQuickFilters: mergeImplicitBool(
       fallback?.rememberQuickFilters,
       response,
       SearchSettingsSchema.field.rememberQuickFilters,
       response.rememberQuickFilters,
     ),
-    resolutionFilters:
-      response.resolutionFilters.length > 0
-        ? response.resolutionFilters
-        : fallback?.resolutionFilters,
+    resolutionFilters: response.resolutionFilters,
     smartSearch: mergeImplicitBool(
       fallback?.smartSearch,
       response,
