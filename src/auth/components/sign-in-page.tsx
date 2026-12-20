@@ -49,8 +49,7 @@ export function SignInPage() {
     }
     if (search.error === ACCESS_DENIED_ERROR) {
       return {
-        actionLabel: "learn more",
-        actionURL: publicLinks.about,
+        showHelp: true,
         message:
           "the institute is an exclusive extension for put.io users — it needs an active put.io membership to work.",
         type: ACCESS_DENIED_ERROR,
@@ -88,8 +87,7 @@ export function SignInPage() {
     }
     if (search.error === PUTIO_VERIFICATION_FAILED_ERROR) {
       return {
-        actionLabel: "learn more",
-        actionURL: publicLinks.about,
+        showHelp: true,
         message:
           "put.io did not confirm an active account for this sign-in. the institute needs an active put.io membership to work.",
         type: PUTIO_VERIFICATION_FAILED_ERROR,
@@ -130,18 +128,18 @@ export function SignInPage() {
       {error ? <p className="text-fg-2 m-0 text-sm leading-relaxed">{error.message}</p> : null}
 
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {error?.actionURL ? (
+        {error?.showHelp ? (
           <Button
             disabled={loading === "help"}
             onClick={() => {
               setLoading("help");
-              window.location.href = error.actionURL ?? publicLinks.about;
+              window.location.href = `${publicLinks.help}#sign-in`;
             }}
           >
             {loading === "help" ? (
               <Loader className="motion-safe:animate-spin" data-icon="inline-start" />
             ) : null}
-            {error.actionLabel ?? "learn more"}
+            learn more
           </Button>
         ) : null}
         <Button

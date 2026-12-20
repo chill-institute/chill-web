@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DocsRouteImport } from './routes/_docs'
 import { Route as MoviesRouteRouteImport } from './routes/movies/route'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -17,6 +18,9 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
 import { Route as StremioRouteImport } from './routes/stremio'
 import { Route as TvShowsRouteRouteImport } from './routes/tv-shows/route'
+import { Route as DocsAboutRouteImport } from './routes/_docs.about'
+import { Route as DocsHelpRouteImport } from './routes/_docs.help'
+import { Route as DocsPrivacyRouteImport } from './routes/_docs.privacy'
 import { Route as AuthChillyTokenRouteImport } from './routes/auth/chilly-token'
 import { Route as AuthCliTokenRouteImport } from './routes/auth/cli-token'
 import { Route as AuthMcpTokenRouteImport } from './routes/auth/mcp-token'
@@ -31,6 +35,10 @@ import { Route as TvShowsIdRouteImport } from './routes/tv-shows/$id'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/_docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MoviesRouteRoute = MoviesRouteRouteImport.update({
@@ -67,6 +75,21 @@ const TvShowsRouteRoute = TvShowsRouteRouteImport.update({
   id: '/tv-shows',
   path: '/tv-shows',
   getParentRoute: () => rootRouteImport,
+} as any)
+const DocsAboutRoute = DocsAboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsHelpRoute = DocsHelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsPrivacyRoute = DocsPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => DocsRoute,
 } as any)
 const AuthChillyTokenRoute = AuthChillyTokenRouteImport.update({
   id: '/auth/chilly-token',
@@ -128,6 +151,9 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/stremio': typeof StremioRoute
+  '/about': typeof DocsAboutRoute
+  '/help': typeof DocsHelpRoute
+  '/privacy': typeof DocsPrivacyRoute
   '/auth/chilly-token': typeof AuthChillyTokenRoute
   '/auth/cli-token': typeof AuthCliTokenRoute
   '/auth/mcp-token': typeof AuthMcpTokenRoute
@@ -146,6 +172,9 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/stremio': typeof StremioRoute
+  '/about': typeof DocsAboutRoute
+  '/help': typeof DocsHelpRoute
+  '/privacy': typeof DocsPrivacyRoute
   '/auth/chilly-token': typeof AuthChillyTokenRoute
   '/auth/cli-token': typeof AuthCliTokenRoute
   '/auth/mcp-token': typeof AuthMcpTokenRoute
@@ -162,11 +191,15 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/movies': typeof MoviesRouteRouteWithChildren
   '/tv-shows': typeof TvShowsRouteRouteWithChildren
+  '/_docs': typeof DocsRouteWithChildren
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/stremio': typeof StremioRoute
+  '/_docs/about': typeof DocsAboutRoute
+  '/_docs/help': typeof DocsHelpRoute
+  '/_docs/privacy': typeof DocsPrivacyRoute
   '/auth/chilly-token': typeof AuthChillyTokenRoute
   '/auth/cli-token': typeof AuthCliTokenRoute
   '/auth/mcp-token': typeof AuthMcpTokenRoute
@@ -189,6 +222,9 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/stremio'
+    | '/about'
+    | '/help'
+    | '/privacy'
     | '/auth/chilly-token'
     | '/auth/cli-token'
     | '/auth/mcp-token'
@@ -207,6 +243,9 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/stremio'
+    | '/about'
+    | '/help'
+    | '/privacy'
     | '/auth/chilly-token'
     | '/auth/cli-token'
     | '/auth/mcp-token'
@@ -222,11 +261,15 @@ export interface FileRouteTypes {
     | '/'
     | '/movies'
     | '/tv-shows'
+    | '/_docs'
     | '/search'
     | '/settings'
     | '/sign-in'
     | '/sign-out'
     | '/stremio'
+    | '/_docs/about'
+    | '/_docs/help'
+    | '/_docs/privacy'
     | '/auth/chilly-token'
     | '/auth/cli-token'
     | '/auth/mcp-token'
@@ -243,6 +286,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   MoviesRouteRoute: typeof MoviesRouteRouteWithChildren
   TvShowsRouteRoute: typeof TvShowsRouteRouteWithChildren
+  DocsRoute: typeof DocsRouteWithChildren
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
   SignInRoute: typeof SignInRoute
@@ -263,6 +307,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_docs': {
+      id: '/_docs'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/movies': {
@@ -313,6 +364,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/tv-shows'
       preLoaderRoute: typeof TvShowsRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_docs/about': {
+      id: '/_docs/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof DocsAboutRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/_docs/help': {
+      id: '/_docs/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof DocsHelpRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/_docs/privacy': {
+      id: '/_docs/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof DocsPrivacyRouteImport
+      parentRoute: typeof DocsRoute
     }
     '/auth/chilly-token': {
       id: '/auth/chilly-token'
@@ -415,10 +487,25 @@ const TvShowsRouteRouteWithChildren = TvShowsRouteRoute._addFileChildren(
   TvShowsRouteRouteChildren,
 )
 
+interface DocsRouteChildren {
+  DocsAboutRoute: typeof DocsAboutRoute
+  DocsHelpRoute: typeof DocsHelpRoute
+  DocsPrivacyRoute: typeof DocsPrivacyRoute
+}
+
+const DocsRouteChildren: DocsRouteChildren = {
+  DocsAboutRoute: DocsAboutRoute,
+  DocsHelpRoute: DocsHelpRoute,
+  DocsPrivacyRoute: DocsPrivacyRoute,
+}
+
+const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   MoviesRouteRoute: MoviesRouteRouteWithChildren,
   TvShowsRouteRoute: TvShowsRouteRouteWithChildren,
+  DocsRoute: DocsRouteWithChildren,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
   SignInRoute: SignInRoute,

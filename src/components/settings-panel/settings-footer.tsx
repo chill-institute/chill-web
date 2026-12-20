@@ -1,4 +1,4 @@
-import { InstituteExternalLinks } from "@/ui/components/institute-footer";
+import { InstituteLinks } from "@/ui/components/institute-footer";
 
 const WEB_REPOSITORY_COMMIT_URL = "https://github.com/chill-institute/chill-web/commit";
 const commitReleasePattern = /^[0-9a-f]{7,40}$/i;
@@ -14,7 +14,7 @@ function SettingsFooter() {
 
   return (
     <div className="flex flex-col items-center gap-3 text-center text-xs sm:flex-row sm:justify-between sm:gap-3 sm:text-left">
-      <InstituteExternalLinks ariaLabel="contact" className="text-fg-3" />
+      <InstituteLinks ariaLabel="contact" className="text-fg-3" />
       <span className="text-fg-3 shrink-0 text-center sm:text-left">
         version: {version} (
         {releaseCommitUrl ? (

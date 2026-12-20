@@ -8,7 +8,7 @@ type FooterLink = {
   href: string;
 };
 
-type InstituteExternalLinksProps = {
+type InstituteLinksProps = {
   ariaLabel?: string;
   links?: ReadonlyArray<FooterLink>;
   className?: string;
@@ -22,17 +22,19 @@ type InstituteFooterProps = {
 
 const DEFAULT_FOOTER_LINKS: ReadonlyArray<FooterLink> = [
   { label: "about", href: publicLinks.about },
+  { label: "privacy", href: publicLinks.privacy },
+  { label: "help", href: publicLinks.help },
   { label: "github", href: publicLinks.github },
   { label: "x", href: publicLinks.x },
   { label: "email", href: publicLinks.email },
   { label: "reddit", href: publicLinks.reddit },
 ];
 
-function InstituteExternalLinks({
-  ariaLabel = "external links",
+function InstituteLinks({
+  ariaLabel = "institute links",
   links = DEFAULT_FOOTER_LINKS,
   className,
-}: InstituteExternalLinksProps) {
+}: InstituteLinksProps) {
   if (links.length === 0) return null;
 
   return (
@@ -48,11 +50,13 @@ function InstituteExternalLinks({
           <a
             href={link.href}
             rel="noreferrer noopener"
-            target="_blank"
+            target={link.href.startsWith("/") ? undefined : "_blank"}
             className="hover-hover:hover:text-fg-1 inline-flex min-h-6 min-w-6 items-center gap-0.5 font-normal"
           >
             <span>{link.label}</span>
-            <ArrowUpRight className="size-3" strokeWidth={1.25} aria-hidden="true" />
+            {link.href.startsWith("/") ? null : (
+              <ArrowUpRight className="size-3" strokeWidth={1.25} aria-hidden="true" />
+            )}
           </a>
           {index < links.length - 1 ? (
             <span aria-hidden="true" className="text-fg-4">
@@ -83,10 +87,10 @@ function InstituteFooter({
           </span>
           <span>not affiliated with put.io</span>
         </p>
-        <InstituteExternalLinks links={links} />
+        <InstituteLinks links={links} />
       </div>
     </footer>
   );
 }
 
-export { InstituteExternalLinks, InstituteFooter };
+export { InstituteLinks, InstituteFooter };

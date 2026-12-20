@@ -7,14 +7,34 @@ import {
   userSettings,
 } from "./support/seeds";
 
-test("about links to the institute vision", async ({ authenticatedPage: page, mockRpc }) => {
+test("footer opens public documents in the same tab", async ({
+  authenticatedPage: page,
+  mockRpc,
+}) => {
   await mockRpc({ GetUserSettings: userSettings(), ListBinges: bingesResponse([]) });
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "about", exact: true })).toHaveAttribute(
-    "href",
-    "https://github.com/chill-institute/.github/blob/main/VISION.md",
-  );
+  for (const name of ["about", "privacy", "help"]) {
+    await page.getByRole("contentinfo").getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(`/${name}`);
+  }
 });
+
+for (const [path, heading] of [
+  ["about", "What matters"],
+  ["privacy", "Crash reports"],
+  ["help", "Sign in"],
+]) {
+  test(`${path} works signed out during an API outage`, async ({ page }) => {
+    await page.route("**/healthz", (route) => route.fulfill({ status: 503 }));
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/${path}`);
+    await expect(page).toHaveTitle(new RegExp(`^${path} · chill[.]institute$`, "i"));
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+  });
+}
 
 test.describe("primary navigation", () => {
   test.use({ contextOptions: { hasTouch: true, isMobile: true } });

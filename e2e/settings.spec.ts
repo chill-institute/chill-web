@@ -739,7 +739,13 @@ test.describe("settings", () => {
     await authenticatedPage.getByRole("button", { name: "settings" }).click();
 
     const panel = settingsPage(authenticatedPage);
-    await expect(panel.getByRole("navigation", { name: "contact" })).toBeVisible();
+    const contact = panel.getByRole("navigation", { name: "contact" });
+    for (const name of ["about", "privacy", "help"]) {
+      await expect(contact.getByRole("link", { name, exact: true })).toHaveAttribute(
+        "href",
+        `/${name}`,
+      );
+    }
     await expect(panel.getByRole("link", { name: "Connect to chilly CLI & MCP" })).toHaveAttribute(
       "href",
       "/auth/chilly-token",

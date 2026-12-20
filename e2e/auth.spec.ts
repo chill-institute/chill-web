@@ -31,6 +31,9 @@ test.describe("sign-in page", () => {
     await expect(page.getByText("needs an active put.io membership")).toBeVisible();
     await expect(page.getByRole("button", { name: "learn more" })).toBeVisible();
     await expect(page.getByRole("button", { name: "try again" })).toBeVisible();
+    await page.getByRole("button", { name: "learn more" }).click();
+    await expect(page).toHaveURL("/help#sign-in");
+    await expect(page.locator("#sign-in")).toBeInViewport();
   });
 
   for (const [errorCode, expectedMessage, hasLearnMore] of [
