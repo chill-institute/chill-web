@@ -52,8 +52,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
     previous.current = section;
   }, [section]);
 
+  const disabled = !configQuery.data || configQuery.isPlaceholderData;
+  const trackersDisabled = disabled || saveMutation.isPending || indexersQuery.isPending;
+
   const persistPatch = (patch: Partial<ChillSettings>) => {
-    if (!configQuery.data) return;
+    if (disabled) return;
     const update = (settings: UserSettings) => applyChillSettingsPatch(settings, patch);
     saveMutation.mutate(patch.smartSearch === undefined ? update : writeSmartSearch(update));
   };
@@ -63,7 +66,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
       ? saveMutation.context?.previousSettings?.search
       : undefined;
   const resetSettings = () => {
-    if (!configQuery.data || configQuery.isPlaceholderData || saveMutation.isPending) return;
+    if (disabled || saveMutation.isPending) return;
     saveMutation.mutate(
       beforeReset
         ? writeSmartSearch((settings) => resetChillSettings(settings, beforeReset))
@@ -75,19 +78,17 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
     return null;
   }
 
-  const error = configQuery.error ?? indexersQuery.error;
-  if (error) {
+  if (configQuery.error) {
     return (
       <div className="bg-surface text-fg-1 flex min-h-0 flex-1 flex-col overflow-hidden">
         <SettingsHeader title="Settings" onClose={onClose} />
         <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
-          <UserErrorAlert error={error} />
+          <UserErrorAlert error={configQuery.error} />
         </div>
       </div>
     );
   }
 
-  const disabled = !configQuery.data;
   const effective = toChillSettings(configQuery.data ?? create(UserSettingsSchema));
   const trackers = indexersQuery.data ?? [];
   const selected = trackers.filter(({ id }) => !effective.disabledIndexerIds.includes(id)).length;
@@ -96,7 +97,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
   return (
     <div
       data-settings-panel
-      aria-busy={configQuery.isPending}
+      aria-busy={disabled}
       className="bg-surface text-fg-1 flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <SettingsHeader
@@ -135,12 +136,12 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
                 ref={trackersButton}
                 type="button"
                 className={rowClass}
-                disabled={disabled || indexersQuery.isPending}
+                disabled={trackersDisabled || indexersQuery.isError}
                 onClick={() => setSection("trackers")}
               >
                 <Radio className="text-fg-2 size-4 shrink-0" aria-hidden="true" />
                 <span className="flex-1 text-left">Manage trackers</span>
-                {!disabled && trackers.length ? (
+                {!indexersQuery.isError && !disabled && trackers.length ? (
                   <span className="text-fg-3 font-normal">
                     {selected} of {trackers.length} on
                   </span>
@@ -148,6 +149,9 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
                 <ChevronRight className="text-fg-2 size-4 shrink-0" aria-hidden="true" />
               </button>
             </fieldset>
+            {indexersQuery.error ? (
+              <UserErrorAlert className="mx-5 mb-4 sm:mx-6" error={indexersQuery.error} />
+            ) : null}
             <Link to="/auth/chilly-token" className={rowClass}>
               <SquareTerminal className="text-fg-2 size-4 shrink-0" aria-hidden="true" />
               <span className="flex-1 text-left">Connect to chilly CLI &amp; MCP</span>
@@ -170,31 +174,29 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
             </div>
           </>
         ) : section === "search" ? (
-          <fieldset
-            disabled={disabled || configQuery.isPlaceholderData}
-            className="m-0 flex min-w-0 flex-col border-0 p-0"
-          >
+          <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col border-0 p-0">
             <SearchPreferences
               effective={effective}
               persistPatch={persistPatch}
               onReset={resetSettings}
               canUndo={!!beforeReset}
-              resetDisabled={configQuery.isPlaceholderData || saveMutation.isPending}
-              disabled={disabled || configQuery.isPlaceholderData}
+              resetDisabled={disabled || saveMutation.isPending}
+              disabled={disabled}
             />
           </fieldset>
         ) : (
-          <fieldset
-            disabled={disabled || saveMutation.isPending}
-            className="m-0 flex min-w-0 flex-col border-0 p-0"
-          >
-            <IndexersSection
-              effective={effective}
-              indexers={trackers}
-              persistPatch={persistPatch}
-              disabled={disabled || saveMutation.isPending}
-              showSummary={false}
-            />
+          <fieldset disabled={trackersDisabled} className="m-0 flex min-w-0 flex-col border-0 p-0">
+            {indexersQuery.error ? (
+              <UserErrorAlert error={indexersQuery.error} />
+            ) : (
+              <IndexersSection
+                effective={effective}
+                indexers={trackers}
+                persistPatch={persistPatch}
+                disabled={trackersDisabled}
+                showSummary={false}
+              />
+            )}
           </fieldset>
         )}
         {saveMutation.error ? (
@@ -205,7 +207,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }) {
       </div>
       {section !== "general" ? (
         <footer className="border-border-faint flex shrink-0 items-center justify-end gap-3 border-t px-5 py-3 sm:px-6">
-          {section === "trackers" && !disabled && trackers.length > 0 && selected === 0 ? (
+          {section === "trackers" &&
+          !indexersQuery.isError &&
+          !disabled &&
+          trackers.length > 0 &&
+          selected === 0 ? (
             <span role="status" className="text-fg-3 mr-auto text-sm">
               Turn on a tracker to search.
             </span>

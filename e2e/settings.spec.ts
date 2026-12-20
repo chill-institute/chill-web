@@ -88,31 +88,41 @@ async function fulfillPutioProviderUnavailable(route: Route) {
 }
 
 test.describe("settings", () => {
-  for (const outcome of ["success", "error"] as const) {
+  test("tracker errors leave search preferences usable", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    await mockRpc(baseSettingsMethods());
+    await page.route("**/chill.v4.UserService/GetIndexers", fulfillPutioProviderUnavailable);
+    await page.goto("/settings");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await openSearch(page);
+    await expect(page.getByRole("heading", { name: "Search", exact: true })).toBeVisible();
+  });
+
+  for (const outcome of ["success", "cached", "error"] as const) {
     test(`keeps tracker controls disabled until settings resolve (${outcome})`, async ({
       authenticatedPage: page,
       mockRpc,
     }) => {
       await page.setViewportSize({ width: 375, height: 900 });
       await mockRpc(baseSettingsMethods());
-      let release = () => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const tracker = page.getByRole("button", { name: /^Manage trackers/ });
+      if (outcome === "cached") {
+        await page.goto("/settings");
+        await expect(tracker).toBeEnabled();
+      }
+      const gate = Promise.withResolvers<void>();
       await page.route("**/chill.v4.UserService/GetUserSettings", async (route) => {
-        await gate;
+        await gate.promise;
         if (outcome === "error") return fulfillPutioProviderUnavailable(route);
-        await route.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify(userSettings()),
-        });
+        await route.fulfill({ json: userSettings() });
       });
       await page.goto("/settings");
-      const tracker = page.getByRole("button", { name: /^Manage trackers/ });
       await expect(tracker).toBeVisible();
       await expect(tracker).toBeDisabled();
-      release();
-      if (outcome === "success") {
+      gate.resolve();
+      if (outcome !== "error") {
         await expect(tracker).toBeEnabled();
         await tracker.click();
         await expect(page.getByRole("checkbox", { name: "YTS", exact: true })).toBeEnabled();
