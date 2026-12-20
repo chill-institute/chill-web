@@ -88,12 +88,6 @@ export function SearchPage() {
     [searchGeneration, enabledIndexers],
   );
 
-  const classicSearchState = useSearchQueries(
-    submittedQuery,
-    enabledIndexers,
-    searchGeneration,
-    searchReady && !redesigned,
-  );
   const streamSearch = useSearchStream({
     query: submittedQuery,
     enabledIndexers: streamEnabledIndexers,
@@ -101,16 +95,24 @@ export function SearchPage() {
     mode: searchMode,
     enabled: searchReady && redesigned,
   });
-  const searchState = redesigned ? streamSearch : classicSearchState;
+  const streamFallback = redesigned && searchReady && streamSearch.fallbackToClassic;
+  const usingStream = redesigned && !streamFallback;
+  const classicSearchState = useSearchQueries(
+    submittedQuery,
+    enabledIndexers,
+    searchGeneration,
+    searchReady && !usingStream,
+  );
+  const searchState = usingStream ? streamSearch : classicSearchState;
   const streamActive =
+    usingStream &&
     searchReady &&
-    redesigned &&
     submittedQuery.length > 0 &&
     enabledIndexers.length > 0 &&
     streamEnabledIndexers.length > 0;
   const streamError = streamActive ? streamSearch.error : null;
   const behavior = appSettings?.searchResultDisplayBehavior;
-  const isFastestMode = !redesigned && behavior === SearchResultDisplayBehavior.FASTEST;
+  const isFastestMode = !usingStream && behavior === SearchResultDisplayBehavior.FASTEST;
   const fastestMode = useFastestMode(isFastestMode, submittedQuery, searchState, searchSourceKey);
   const displayedResults = isFastestMode ? fastestMode.results : searchState.results;
 
@@ -257,7 +259,7 @@ export function SearchPage() {
           />
         ))
         .with("failed", () => {
-          if (redesigned) {
+          if (usingStream) {
             const message =
               streamError?.message ??
               (searchState.failedCount < searchState.totalCount

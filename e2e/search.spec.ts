@@ -212,6 +212,13 @@ function doneEvent(sequence: number, totalResults = 0n) {
   });
 }
 
+async function openSearchSettings(page: Page) {
+  await page.getByRole("button", { name: "settings", exact: true }).click();
+  const panel = page.locator('[data-page="settings"]');
+  await panel.getByRole("button", { name: "Manage search preferences" }).click();
+  return panel;
+}
+
 test.describe("search page", () => {
   test("shows a failed tracker save only inside the open search modal", async ({
     authenticatedPage: page,
@@ -1332,6 +1339,354 @@ test.describe("search page", () => {
     heldSettings.shift()?.();
     await expect(authenticatedPage.getByText("Classic Result")).toBeVisible();
     expect(streamRequests).toBe(0);
+  });
+
+  test("search redesign opt-in saves the preference and enables streamed search with the tracker modal", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    let storedRedesign = false;
+    let settingsState: unknown = userSettings({
+      searchRedesign: storedRedesign,
+      searchResultDisplayBehavior: SearchResultDisplayBehavior.ALL,
+    });
+    const savedSearches: Array<Record<string, unknown>> = [];
+    let classicCalls = 0;
+    let streamCalls = 0;
+
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: settingsState,
+        GetDownloadFolder: {},
+        GetUserProfile: {},
+      }),
+    );
+    await page.route("**/chill.v4.UserService/GetUserSettings", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(settingsState),
+      }),
+    );
+    await page.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
+      const body = route.request().postDataJSON() as {
+        settings?: Record<string, unknown> & { search?: Record<string, unknown> };
+      };
+      const search = body.settings?.search;
+      if (search) savedSearches.push(search);
+      if (typeof search?.searchRedesign === "boolean") storedRedesign = search.searchRedesign;
+      if (body.settings) {
+        settingsState = {
+          ...body.settings,
+          search: { ...search, searchRedesign: storedRedesign },
+        };
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(settingsState),
+      });
+    });
+    await page.route("**/chill.v4.UserService/Search", (route) => {
+      classicCalls += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(
+          searchResponse("ubuntu", [
+            searchResult({ id: "classic", title: "Classic Result", indexer: "yts", source: "YTS" }),
+          ]),
+        ),
+      });
+    });
+    await page.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamCalls += 1;
+      const events = [
+        startedEvent(1, ["yts", "rarbg"]),
+        trackerEvent(2, "yts", SearchTrackerEventStatus.SUCCEEDED, [
+          searchResult({
+            id: "stream-a",
+            title: "Streamed Result A",
+            indexer: "yts",
+            source: "YTS",
+          }),
+        ]),
+        trackerEvent(3, "rarbg", SearchTrackerEventStatus.SUCCEEDED, [
+          searchResult({
+            id: "stream-b",
+            title: "Streamed Result B",
+            indexer: "rarbg",
+            source: "RARBG",
+          }),
+        ]),
+        doneEvent(4, 2n),
+      ];
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody(events),
+      });
+    });
+
+    await page.goto("/search?q=ubuntu");
+    await expect(page.getByText("Classic Result")).toBeVisible();
+    await expect(page.getByRole("button", { name: "trackers" })).toHaveCount(0);
+    expect(classicCalls).toBeGreaterThan(0);
+    expect(streamCalls).toBe(0);
+
+    const panel = await openSearchSettings(page);
+    const toggle = panel.getByRole("switch", { name: "search redesign (beta)" });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await toggle.click();
+    await expect.poll(() => savedSearches.map((search) => search.searchRedesign)).toEqual([true]);
+    expect(savedSearches[0]).toHaveProperty("searchRedesign", true);
+
+    await panel.getByRole("button", { name: "Close settings" }).click();
+    await expect(page.getByText("Streamed Result A")).toBeVisible();
+    await expect(page.getByText("Streamed Result B")).toBeVisible();
+    await expect(page.getByText("Classic Result")).toBeHidden();
+    expect(streamCalls).toBe(1);
+
+    await page.getByRole("button", { name: "trackers" }).click();
+    const trackerDialog = page.getByRole("dialog", { name: "Trackers" });
+    await expect(trackerDialog).toBeVisible();
+    await expect(trackerDialog.getByText("live", { exact: true })).toBeVisible();
+    await expect(trackerDialog.getByText("done · 1 result").first()).toBeVisible();
+    await trackerDialog.getByRole("button", { name: "Close trackers" }).click();
+
+    const panelAgain = await openSearchSettings(page);
+    await panelAgain.getByRole("switch", { name: "Try to filter out nasty stuff" }).click();
+    await expect.poll(() => savedSearches.length).toBe(2);
+    expect(savedSearches[1]).not.toHaveProperty("searchRedesign");
+    expect(storedRedesign).toBe(true);
+  });
+
+  test("search redesign opt-out saves the preference and restores classic search and tracker settings", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    let storedRedesign = true;
+    let settingsState: unknown = userSettings({
+      searchRedesign: storedRedesign,
+      searchResultDisplayBehavior: SearchResultDisplayBehavior.ALL,
+    });
+    const savedSearches: Array<Record<string, unknown>> = [];
+    let classicCalls = 0;
+    let streamCalls = 0;
+
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: settingsState,
+        GetDownloadFolder: {},
+        GetUserProfile: {},
+      }),
+    );
+    await page.route("**/chill.v4.UserService/GetUserSettings", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(settingsState),
+      }),
+    );
+    await page.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
+      const body = route.request().postDataJSON() as {
+        settings?: Record<string, unknown> & { search?: Record<string, unknown> };
+      };
+      const search = body.settings?.search;
+      if (search) savedSearches.push(search);
+      if (typeof search?.searchRedesign === "boolean") storedRedesign = search.searchRedesign;
+      if (body.settings) {
+        settingsState = {
+          ...body.settings,
+          search: { ...search, searchRedesign: storedRedesign },
+        };
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(settingsState),
+      });
+    });
+    await page.route("**/chill.v4.UserService/Search", (route) => {
+      classicCalls += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(
+          searchResponse("ubuntu", [
+            searchResult({
+              id: "classic-restored",
+              title: "Classic Restored",
+              indexer: "yts",
+              source: "YTS",
+            }),
+          ]),
+        ),
+      });
+    });
+    await page.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamCalls += 1;
+      const events = [
+        startedEvent(1, ["yts", "rarbg"]),
+        trackerEvent(2, "yts", SearchTrackerEventStatus.SUCCEEDED, [
+          searchResult({
+            id: "streamed",
+            title: "Streamed Result",
+            indexer: "yts",
+            source: "YTS",
+          }),
+        ]),
+        doneEvent(3, 1n),
+      ];
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody(events),
+      });
+    });
+
+    await page.goto("/search?q=ubuntu");
+    await expect(page.getByText("Streamed Result")).toBeVisible();
+    await expect(page.getByRole("button", { name: "trackers" })).toBeVisible();
+    expect(classicCalls).toBe(0);
+    expect(streamCalls).toBe(1);
+
+    const panel = await openSearchSettings(page);
+    const toggle = panel.getByRole("switch", { name: "search redesign (beta)" });
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await expect.poll(() => savedSearches.map((search) => search.searchRedesign)).toEqual([false]);
+    expect(savedSearches[0]).toHaveProperty("searchRedesign", false);
+    expect(storedRedesign).toBe(false);
+
+    await panel.getByRole("button", { name: "Close settings" }).click();
+    await expect(page.getByText("Classic Restored")).toBeVisible();
+    await expect(page.getByText("Streamed Result")).toBeHidden();
+    await expect(page.getByRole("button", { name: "trackers" })).toHaveCount(0);
+    expect(classicCalls).toBeGreaterThan(0);
+    expect(streamCalls).toBe(1);
+
+    await page.getByRole("button", { name: "settings", exact: true }).click();
+    const settingsPanel = page.locator('[data-page="settings"]');
+    await settingsPanel.getByRole("button", { name: /^Manage trackers/ }).click();
+    await expect(settingsPanel.getByRole("checkbox", { name: "YTS", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Trackers" })).toHaveCount(0);
+  });
+
+  for (const failure of [
+    { name: "Unimplemented", status: 501, code: "unimplemented" },
+    { name: "FailedPrecondition", status: 400, code: "failed_precondition" },
+  ] as const) {
+    test(`falls back to classic search when SearchStream fails before events (${failure.name})`, async ({
+      authenticatedPage: page,
+      mockRpc,
+    }) => {
+      let classicCalls = 0;
+      let streamCalls = 0;
+      await mockRpc(
+        defaultMethods({
+          GetUserSettings: userSettings({
+            searchRedesign: true,
+            searchResultDisplayBehavior: SearchResultDisplayBehavior.ALL,
+          }),
+        }),
+      );
+      await page.route("**/chill.v4.UserService/Search", (route) => {
+        classicCalls += 1;
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            searchResponse("ubuntu", [
+              searchResult({
+                id: "classic-fallback",
+                title: "Classic Fallback Result",
+                indexer: "yts",
+                source: "YTS",
+              }),
+            ]),
+          ),
+        });
+      });
+      await page.route("**/chill.v4.UserService/SearchStream", (route) => {
+        streamCalls += 1;
+        return route.fulfill({
+          status: failure.status,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: failure.code,
+            message: `SearchStream ${failure.name}.`,
+          }),
+        });
+      });
+
+      await page.goto("/search?q=ubuntu");
+      await expect(page.getByText("Classic Fallback Result")).toBeVisible();
+      await expect(page.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
+      expect(classicCalls).toBeGreaterThan(0);
+      expect(streamCalls).toBe(1);
+    });
+  }
+
+  test("keeps partial stream results and does not fall back after tracker events", async ({
+    authenticatedPage: page,
+    mockRpc,
+  }) => {
+    let classicCalls = 0;
+    let streamCalls = 0;
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({
+          searchRedesign: true,
+          searchResultDisplayBehavior: SearchResultDisplayBehavior.ALL,
+        }),
+      }),
+    );
+    await page.route("**/chill.v4.UserService/Search", (route) => {
+      classicCalls += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(
+          searchResponse("ubuntu", [
+            searchResult({
+              id: "classic-no-fallback",
+              title: "Classic Should Not Appear",
+              indexer: "yts",
+              source: "YTS",
+            }),
+          ]),
+        ),
+      });
+    });
+    await page.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamCalls += 1;
+      const events = [
+        startedEvent(1, ["yts", "rarbg"]),
+        trackerEvent(2, "yts", SearchTrackerEventStatus.SUCCEEDED, [
+          searchResult({
+            id: "partial",
+            title: "Partial Stream Result",
+            indexer: "yts",
+            source: "YTS",
+          }),
+        ]),
+        streamErrorEvent(3, "Search failed after partial results."),
+      ];
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody(events),
+      });
+    });
+
+    await page.goto("/search?q=ubuntu");
+    await expect(page.getByText("Partial Stream Result")).toBeVisible();
+    await expect(page.getByText("Search failed after partial results.")).toBeVisible();
+    await page.waitForTimeout(150);
+    await expect(page.getByText("Classic Should Not Appear")).toHaveCount(0);
+    expect(classicCalls).toBe(0);
+    expect(streamCalls).toBe(1);
   });
 
   test("does not leak stream notices on idle search", async ({ authenticatedPage, mockRpc }) => {
