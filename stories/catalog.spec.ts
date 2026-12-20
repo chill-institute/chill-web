@@ -20,6 +20,11 @@ for (const [id, entry] of Object.entries(index.entries)) {
     await page.goto(`/iframe.html?viewMode=story&id=${id}&globals=theme:${theme}`);
     await expect(page.locator("html")).toHaveAttribute("data-story-ready", id);
     await expect(page.locator("#storybook-root")).not.toBeEmpty();
+    if (id.startsWith("pages-settings--")) {
+      const name =
+        id === "pages-settings--download-folder" ? /choose download folder/i : /^settings$/i;
+      await expect(page.getByRole("dialog", { name })).toBeVisible();
+    }
     await expect(page.locator("body")).toHaveClass(/sb-show-main/);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(
