@@ -3,8 +3,11 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   CatalogSettingsSchema,
   CatalogSort,
+  CodecFilter,
   DownloadSettingsSchema,
   MoviesSource,
+  OtherFilter,
+  ResolutionFilter,
   SearchResultDisplayBehavior,
   SearchResultTitleBehavior,
   SearchSettingsSchema,
@@ -123,8 +126,12 @@ describe("withSaveUserSettingsResponseDefaults", () => {
   it("uses the saved request as fallback when the save response is empty", () => {
     const fallback = create(UserSettingsSchema, {
       search: create(SearchSettingsSchema, {
+        codecFilters: [CodecFilter.X265],
+        disabledIndexerIds: ["yts"],
         filterNastyResults: true,
+        otherFilters: [OtherFilter.HDR],
         rememberQuickFilters: true,
+        resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
         sortBy: SortBy.SIZE,
         sortDirection: SortDirection.DESC,
       }),
@@ -137,6 +144,10 @@ describe("withSaveUserSettingsResponseDefaults", () => {
       response: create(UserSettingsSchema, {}),
     });
 
+    expect(out.search?.codecFilters).toEqual([CodecFilter.X265]);
+    expect(out.search?.disabledIndexerIds).toEqual(["yts"]);
+    expect(out.search?.otherFilters).toEqual([OtherFilter.HDR]);
+    expect(out.search?.resolutionFilters).toEqual([ResolutionFilter.RESOLUTION_FILTER_2160P]);
     expect(out.search?.sortBy).toBe(SortBy.SIZE);
     expect(out.catalog?.moviesSource).toBe(MoviesSource.YTS);
     expect(out.download?.folderId).toBe(42n);
@@ -184,6 +195,93 @@ describe("withSaveUserSettingsResponseDefaults", () => {
     expect(out.search?.filterNastyResults).toBe(false);
     expect(out.search?.filterResultsWithNoSeeders).toBe(false);
     expect(out.search?.rememberQuickFilters).toBe(false);
+  });
+
+  it("replaces non-empty saved search lists with returned empty lists", () => {
+    const fallback = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, {
+        codecFilters: [CodecFilter.X265],
+        disabledIndexerIds: ["yts"],
+        otherFilters: [OtherFilter.HDR],
+        resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+        sortBy: SortBy.SIZE,
+        sortDirection: SortDirection.DESC,
+      }),
+    });
+    const response = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, {
+        sortBy: SortBy.SIZE,
+        sortDirection: SortDirection.DESC,
+      }),
+    });
+
+    const saved = withSaveUserSettingsResponseDefaults({ fallback, response });
+
+    expect(saved.search?.codecFilters).toEqual([]);
+    expect(saved.search?.disabledIndexerIds).toEqual([]);
+    expect(saved.search?.otherFilters).toEqual([]);
+    expect(saved.search?.resolutionFilters).toEqual([]);
+
+    const reloaded = withUserSettingsDefaults(saved);
+
+    expect(reloaded.search?.codecFilters).toEqual([]);
+    expect(reloaded.search?.disabledIndexerIds).toEqual([]);
+    expect(reloaded.search?.otherFilters).toEqual([]);
+    expect(reloaded.search?.resolutionFilters).toEqual([]);
+  });
+
+  it("keeps non-empty returned search lists", () => {
+    const fallback = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, {
+        codecFilters: [CodecFilter.X264],
+        disabledIndexerIds: ["yts"],
+        otherFilters: [],
+        resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_1080P],
+      }),
+    });
+    const response = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, {
+        codecFilters: [CodecFilter.X265],
+        disabledIndexerIds: ["rarbg"],
+        otherFilters: [OtherFilter.HDR],
+        resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+      }),
+    });
+
+    const saved = withSaveUserSettingsResponseDefaults({ fallback, response });
+
+    expect(saved.search?.codecFilters).toEqual([CodecFilter.X265]);
+    expect(saved.search?.disabledIndexerIds).toEqual(["rarbg"]);
+    expect(saved.search?.otherFilters).toEqual([OtherFilter.HDR]);
+    expect(saved.search?.resolutionFilters).toEqual([ResolutionFilter.RESOLUTION_FILTER_2160P]);
+
+    const reloaded = withUserSettingsDefaults(saved);
+
+    expect(reloaded.search?.codecFilters).toEqual([CodecFilter.X265]);
+    expect(reloaded.search?.disabledIndexerIds).toEqual(["rarbg"]);
+    expect(reloaded.search?.otherFilters).toEqual([OtherFilter.HDR]);
+    expect(reloaded.search?.resolutionFilters).toEqual([ResolutionFilter.RESOLUTION_FILTER_2160P]);
+  });
+
+  it("keeps saved search lists when the response omits the search domain", () => {
+    const fallback = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, {
+        codecFilters: [CodecFilter.X265],
+        disabledIndexerIds: ["yts"],
+        otherFilters: [OtherFilter.HDR],
+        resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+      }),
+    });
+    const response = create(UserSettingsSchema, {
+      catalog: create(CatalogSettingsSchema, { moviesSource: MoviesSource.YTS }),
+    });
+
+    const saved = withSaveUserSettingsResponseDefaults({ fallback, response });
+
+    expect(saved.search?.codecFilters).toEqual([CodecFilter.X265]);
+    expect(saved.search?.disabledIndexerIds).toEqual(["yts"]);
+    expect(saved.search?.otherFilters).toEqual([OtherFilter.HDR]);
+    expect(saved.search?.resolutionFilters).toEqual([ResolutionFilter.RESOLUTION_FILTER_2160P]);
   });
 
   it("preserves missing fields inside a returned catalog domain", () => {
