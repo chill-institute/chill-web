@@ -145,7 +145,7 @@ function IndexersSection({
                   key={logoUrl}
                   name={name}
                   logoUrl={logoUrl}
-                  invertInDark={id === "thepiratebay"}
+                  invertInDark={id === "thepiratebay" || id === "knaben"}
                 />
                 <span className="min-w-0">
                   <span className="inline-flex items-center gap-2">
