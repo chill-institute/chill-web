@@ -7,6 +7,7 @@ import {
   trackerCategories,
   trackerCoverage,
   trackerHealth,
+  trackerIdKey,
   trackerLiveStatus,
   trackerMonogram,
   trackerOutcome,
@@ -67,8 +68,8 @@ function TrackerList({
   liveTrackers,
   showSummary = true,
 }: TrackerListProps) {
-  const off = new Set(disabledIndexerIds);
-  const selected = indexers.filter(({ id }) => !off.has(id)).length;
+  const off = new Set(disabledIndexerIds.map(trackerIdKey));
+  const selected = indexers.filter(({ id }) => !off.has(trackerIdKey(id))).length;
   const live = liveTrackers !== undefined;
   const statusLabel = live ? "live" : "last search";
   const statusColumnClassName = live ? "w-28" : "w-20";
@@ -107,12 +108,13 @@ function TrackerList({
       </div>
       {indexers.map((indexer) => {
         const { id, name, logoUrl } = indexer;
-        const liveStatus = liveTrackers?.find((item) => item.id === id);
-        const status = lastSearch?.find((item) => item.id === id);
+        const idKey = trackerIdKey(id);
+        const liveStatus = liveTrackers?.find((item) => trackerIdKey(item.id) === idKey);
+        const status = lastSearch?.find((item) => trackerIdKey(item.id) === idKey);
         const healthState = trackerHealth(indexer);
         const detail = trackerCoverage(indexer);
         const statusId = `tracker-${id}-status`;
-        const statusText = off.has(id)
+        const statusText = off.has(idKey)
           ? "—"
           : live
             ? liveStatus
@@ -121,14 +123,14 @@ function TrackerList({
             : status
               ? trackerOutcome(status)
               : "—";
-        const hasStatus = !off.has(id) && statusText !== "—";
+        const hasStatus = !off.has(idKey) && statusText !== "—";
         return (
           <CheckboxField
             key={id}
             id={`tracker-${id}`}
             size="sm"
             disabled={disabled}
-            checked={!off.has(id)}
+            checked={!off.has(idKey)}
             aria-label={name}
             aria-describedby={hasStatus ? statusId : undefined}
             onCheckedChange={(checked) => change([id], checked)}

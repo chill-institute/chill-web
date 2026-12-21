@@ -37,6 +37,21 @@ const incompleteFailure: SearchStreamFailureInfo = {
   retryable: true,
 };
 
+function failureCodeFromError(error: ConnectError) {
+  switch (error.code) {
+    case Code.InvalidArgument:
+      return "invalid_argument";
+    case Code.Unauthenticated:
+      return "unauthenticated";
+    case Code.PermissionDenied:
+      return "permission_denied";
+    case Code.ResourceExhausted:
+      return "resource_exhausted";
+    default:
+      return "transport";
+  }
+}
+
 function failureFromError(error: unknown): SearchStreamFailureInfo {
   if (error instanceof ConnectError) {
     const retryable =
@@ -44,7 +59,7 @@ function failureFromError(error: unknown): SearchStreamFailureInfo {
       error.code !== Code.Unauthenticated &&
       error.code !== Code.PermissionDenied;
     return {
-      code: "transport",
+      code: failureCodeFromError(error),
       message: localizeError(error).message,
       retryable,
     };

@@ -59,6 +59,7 @@ function tracker(
     results?: ReturnType<typeof result>[];
     elapsedMs?: number;
     errorMessage?: string;
+    stat?: ReturnType<typeof indexerStat>;
   } = {},
 ) {
   return create(SearchStreamEventSchema, {
@@ -71,6 +72,7 @@ function tracker(
         results: options.results ?? [],
         elapsedMs: options.elapsedMs,
         errorMessage: options.errorMessage ?? "",
+        stat: options.stat,
       }),
     },
   });
@@ -294,24 +296,61 @@ describe("search stream state machine", () => {
     expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · 2 results · 200ms");
   });
 
-  it("reconciles tracker status from done indexer stats when results exist", () => {
+  it("keeps server-empty trackers empty with the delivered count instead of raw stats", () => {
     const state = apply(start(), [
-      started(1, ["yts", "rarbg"]),
-      tracker(2, "yts", SearchTrackerEventStatus.EMPTY),
-      done(3, 2n, [indexerStat("yts", 2, 500), indexerStat("rarbg", 0, 100)]),
+      started(1, ["yts"]),
+      tracker(2, "yts", SearchTrackerEventStatus.EMPTY, {
+        stat: indexerStat("yts", 10, 120),
+      }),
     ]);
 
     expect(trackerById(state, "yts")).toMatchObject({
-      status: "succeeded",
-      count: 2,
+      status: "empty",
+      count: 0,
+      elapsedMs: 120,
+      failed: false,
+      pending: false,
+    });
+    expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · no matches · 120ms");
+  });
+
+  it("ignores raw indexer stats counts on done for empty trackers", () => {
+    const state = apply(start(), [
+      started(1, ["yts", "rarbg"]),
+      tracker(2, "yts", SearchTrackerEventStatus.EMPTY),
+      done(3, 0n, [indexerStat("yts", 2, 500), indexerStat("rarbg", 0, 100)]),
+    ]);
+
+    expect(trackerById(state, "yts")).toMatchObject({
+      status: "empty",
+      count: 0,
       elapsedMs: 500,
       pending: false,
     });
-    expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · 2 results · 500ms");
+    expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · no matches · 500ms");
     expect(trackerById(state, "rarbg")).toMatchObject({
       status: "canceled",
       count: 0,
     });
+  });
+
+  it("keeps delivered tracker counts when done stats report raw pre-shaping totals", () => {
+    const state = apply(start(), [
+      started(1, ["yts"]),
+      tracker(2, "yts", SearchTrackerEventStatus.SUCCEEDED, {
+        results: [result("a")],
+        elapsedMs: 100,
+      }),
+      done(3, 1n, [indexerStat("yts", 10, 500)]),
+    ]);
+
+    expect(trackerById(state, "yts")).toMatchObject({
+      status: "succeeded",
+      count: 1,
+      elapsedMs: 500,
+      pending: false,
+    });
+    expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · 1 result · 500ms");
   });
 
   it("ignores preview_ready before any results arrive", () => {
@@ -349,6 +388,25 @@ describe("search stream state machine", () => {
     expect(trackerLiveStatus(late)).toBe("late");
   });
 
+  it("keeps late trackers non-failed when done stats report a timeout error", () => {
+    const state = apply(start(), [
+      started(1, ["slow"]),
+      tracker(2, "slow", SearchTrackerEventStatus.LATE, { elapsedMs: 5000 }),
+      done(3, 0n, [indexerStat("slow", 0, 5000, "request timed out")]),
+    ]);
+
+    const view = selectSearchStreamView(state);
+    expect(trackerById(state, "slow")).toMatchObject({
+      status: "late",
+      count: 0,
+      failed: false,
+      pending: false,
+    });
+    expect(view.phase).toBe("complete");
+    expect(view.failedCount).toBe(0);
+    expect(view.results).toEqual([]);
+  });
+
   it("keeps partial results and reports a terminal error without restarting", () => {
     const state = apply(start(), [
       started(1, ["yts", "rarbg", "slow"]),
@@ -372,7 +430,7 @@ describe("search stream state machine", () => {
     expect(apply(state, [done(5, 2n)])).toBe(state);
   });
 
-  it("marks failures before tracker events as eligible for classic fallback", () => {
+  it("only falls back to classic before any stream event arrives", () => {
     const transportFailure = {
       type: "fail" as const,
       streamId,
@@ -386,7 +444,35 @@ describe("search stream state machine", () => {
       transportFailure,
     );
     expect(afterStarted.phase).toBe("failed");
-    expect(selectSearchStreamView(afterStarted).fallbackToClassic).toBe(true);
+    expect(selectSearchStreamView(afterStarted).fallbackToClassic).toBe(false);
+  });
+
+  it.each([
+    ["InvalidArgument", "invalid_argument"],
+    ["Unauthenticated", "unauthenticated"],
+    ["PermissionDenied", "permission_denied"],
+    ["ResourceExhausted", "resource_exhausted"],
+  ])("does not fall back to classic on %s before events", (_name, code) => {
+    const state = reduceSearchStream(start(), {
+      type: "fail",
+      streamId,
+      failure: { code, message: "Rejected.", retryable: false },
+    });
+    expect(state.phase).toBe("failed");
+    expect(selectSearchStreamView(state).fallbackToClassic).toBe(false);
+  });
+
+  it.each([
+    ["Unimplemented", "transport"],
+    ["FailedPrecondition", "transport"],
+  ])("falls back to classic on %s before events", (_name, code) => {
+    const state = reduceSearchStream(start(), {
+      type: "fail",
+      streamId,
+      failure: { code, message: "Fallback.", retryable: false },
+    });
+    expect(state.phase).toBe("failed");
+    expect(selectSearchStreamView(state).fallbackToClassic).toBe(true);
   });
 
   it("does not fall back after tracker events arrive without results", () => {

@@ -10,6 +10,7 @@ import {
 } from "./support/seeds";
 import {
   CodecFilter,
+  IndexerStatSchema,
   OtherFilter,
   ResolutionFilter,
   SearchCompletion,
@@ -199,7 +200,11 @@ function streamErrorEvent(sequence: number, message: string) {
   });
 }
 
-function doneEvent(sequence: number, totalResults = 0n) {
+function doneEvent(
+  sequence: number,
+  totalResults = 0n,
+  indexerStats: ReturnType<typeof indexerStat>[] = [],
+) {
   return create(SearchStreamEventSchema, {
     sequence: BigInt(sequence),
     event: {
@@ -207,9 +212,14 @@ function doneEvent(sequence: number, totalResults = 0n) {
       value: create(SearchStreamDoneSchema, {
         completion: SearchCompletion.FINAL,
         totalResults,
+        indexerStats,
       }),
     },
   });
+}
+
+function indexerStat(id: string, resultCount: number, elapsedMs = 0, error = "") {
+  return create(IndexerStatSchema, { id, name: id, resultCount, elapsedMs, error });
 }
 
 async function openSearchSettings(page: Page) {
@@ -1281,6 +1291,66 @@ test.describe("search page", () => {
     await expect(authenticatedPage.getByText("Ubuntu Late C")).toBeVisible();
     await expect(authenticatedPage.getByText("Found 1 more result")).toBeHidden();
   });
+  test("late tracker timeout keeps the empty state after done", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({
+          searchRedesign: true,
+          searchResultDisplayBehavior: SearchResultDisplayBehavior.ALL,
+        }),
+        GetIndexers: indexersResponse([indexer({ id: "slow", name: "SlowTracker" })]),
+      }),
+    );
+    const events = [
+      startedEvent(1, ["slow"]),
+      trackerEvent(2, "slow", SearchTrackerEventStatus.LATE),
+      doneEvent(3, 0n, [indexerStat("slow", 0, 5000, "request timed out")]),
+    ];
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody(events),
+      }),
+    );
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect(authenticatedPage.getByText("Well, we found absolutely nothing.")).toBeVisible();
+    await expect(authenticatedPage.getByText("Search is temporarily unavailable.")).toHaveCount(0);
+  });
+
+  test("matches disabled tracker ids case-insensitively", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    let streamRequests = 0;
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({
+          searchRedesign: true,
+          disabledIndexerIds: ["yts"],
+        }),
+        GetIndexers: indexersResponse([indexer({ id: "YTS", name: "YTS" })]),
+      }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamRequests += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody([startedEvent(1, ["YTS"]), doneEvent(2)]),
+      });
+    });
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect(authenticatedPage.getByText("no trackers enabled.")).toBeVisible();
+    await authenticatedPage.waitForTimeout(150);
+    expect(streamRequests).toBe(0);
+  });
+
   test("stale cached searchRedesign does not start SearchStream before fresh settings", async ({
     authenticatedPage,
     mockRpc,
@@ -1335,6 +1405,8 @@ test.describe("search page", () => {
     await expect.poll(() => heldSettings.length).toBeGreaterThan(0);
     await authenticatedPage.waitForTimeout(150);
     expect(streamRequests).toBe(0);
+    await expect(authenticatedPage.getByRole("button", { name: "trackers" })).toHaveCount(0);
+    await expect(authenticatedPage.getByRole("dialog", { name: "Trackers" })).toHaveCount(0);
 
     heldSettings.shift()?.();
     await expect(authenticatedPage.getByText("Classic Result")).toBeVisible();
@@ -1445,7 +1517,7 @@ test.describe("search page", () => {
     await expect(page.getByText("Streamed Result A")).toBeVisible();
     await expect(page.getByText("Streamed Result B")).toBeVisible();
     await expect(page.getByText("Classic Result")).toBeHidden();
-    expect(streamCalls).toBe(1);
+    expect(streamCalls).toBe(2);
 
     await page.getByRole("button", { name: "trackers" }).click();
     const trackerDialog = page.getByRole("dialog", { name: "Trackers" });
@@ -1865,6 +1937,46 @@ test.describe("search page", () => {
     heldSettings.shift()?.();
     await expect(authenticatedPage.getByText("Classic Loaded")).toBeVisible();
     await expect(search.getByRole("status")).toHaveCount(0);
+  });
+
+  test("waits for SaveUserSettings before restarting SearchStream after a tracker toggle in settings", async ({
+    authenticatedPage,
+    mockRpc,
+  }) => {
+    let streamRequests = 0;
+    const heldSaves: Array<() => void> = [];
+    await mockRpc(
+      defaultMethods({
+        GetUserSettings: userSettings({ searchRedesign: true }),
+        GetDownloadFolder: {},
+        GetUserProfile: {},
+      }),
+    );
+    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) => {
+      streamRequests += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/connect+json",
+        body: connectStreamBody([startedEvent(1, ["yts", "rarbg"]), doneEvent(2)]),
+      });
+    });
+    await authenticatedPage.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
+      await new Promise<void>((resolve) => heldSaves.push(resolve));
+      await fulfillSubmittedSettings(route);
+    });
+
+    await authenticatedPage.goto("/search?q=ubuntu");
+    await expect.poll(() => streamRequests).toBe(1);
+    await authenticatedPage.getByRole("button", { name: "settings", exact: true }).click();
+    const settings = authenticatedPage.locator('[data-page="settings"]');
+    await settings.getByRole("button", { name: /^Manage trackers/ }).click();
+    await settings.getByRole("checkbox", { name: "RARBG", exact: true }).click();
+    await expect.poll(() => heldSaves.length).toBeGreaterThan(0);
+    await authenticatedPage.waitForTimeout(150);
+    expect(streamRequests).toBe(1);
+
+    heldSaves.shift()?.();
+    await expect.poll(() => streamRequests).toBe(2);
   });
 
   test("uses tracker edits from settings after a tracker modal toggle", async ({

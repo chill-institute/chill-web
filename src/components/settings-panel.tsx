@@ -15,6 +15,7 @@ import {
 import { useIndexersQuery } from "@/queries/indexers";
 import { useTheme } from "@/ui/hooks/use-theme";
 import { applyChillSettingsPatch, resetChillSettings, toChillSettings } from "@/lib/types";
+import { trackerIdKey } from "@/lib/trackers";
 import { Button } from "@/ui/components/ui/button";
 
 import { AccountSection } from "./settings-panel/account-section";
@@ -126,7 +127,8 @@ export function SettingsPanel({
     </div>
   ) : null;
   const trackers = indexersQuery.data ?? [];
-  const selected = trackers.filter(({ id }) => !effective.disabledIndexerIds.includes(id)).length;
+  const disabledKeys = new Set(effective.disabledIndexerIds.map(trackerIdKey));
+  const selected = trackers.filter(({ id }) => !disabledKeys.has(trackerIdKey(id))).length;
   const title = section === "search" ? "Search" : section === "trackers" ? "Trackers" : "Settings";
 
   return (

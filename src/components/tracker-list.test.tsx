@@ -136,6 +136,17 @@ describe("shared tracker list", () => {
     ]);
   });
 
+  it("matches tracker ids case-insensitively", () => {
+    const subset = renderList({ disabledIndexerIds: ["YTS"] });
+    expect(checkboxTag(subset, "All trackers")).toContain('aria-checked="mixed"');
+    expect(checkboxTag(subset, "YTS")).toContain('aria-checked="false"');
+    expect(checkboxTag(subset, "NyaaSi")).toContain('aria-checked="true"');
+
+    expect(nextDisabledIndexerIds(["YTS", "nyaasi"], ["yts"], true)).toEqual(["nyaasi"]);
+    expect(nextDisabledIndexerIds(["YTS"], ["yts"], false)).toEqual(["YTS"]);
+    expect(nextDisabledIndexerIds([], ["YTS"], false)).toEqual(["YTS"]);
+  });
+
   it("shows an explicit all-disabled state", () => {
     const html = renderList({
       disabledIndexerIds: ["yts", "torrents-csv", "nyaasi"],

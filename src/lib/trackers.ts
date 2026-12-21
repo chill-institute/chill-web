@@ -113,17 +113,21 @@ export function trackerLiveStatus(outcome: TrackerOutcome): string {
   return withElapsed(base, outcome.elapsedMs);
 }
 
+export function trackerIdKey(id: string) {
+  return id.toLowerCase();
+}
+
 export function nextDisabledIndexerIds(
   disabledIndexerIds: readonly string[],
   ids: readonly string[],
   checked: boolean,
 ): string[] {
-  const next = new Set(disabledIndexerIds);
+  const next = new Map(disabledIndexerIds.map((id) => [trackerIdKey(id), id]));
   for (const id of ids) {
-    if (checked) next.delete(id);
-    else next.add(id);
+    if (checked) next.delete(trackerIdKey(id));
+    else if (!next.has(trackerIdKey(id))) next.set(trackerIdKey(id), id);
   }
-  return [...next];
+  return [...next.values()];
 }
 
 export function trackerMonogram({ id, name }: Pick<UserIndexer, "id" | "name">) {

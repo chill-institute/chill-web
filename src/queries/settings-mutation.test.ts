@@ -435,17 +435,17 @@ async function saveSearchRedesign({
   save,
   serverResponds,
 }: {
-  cached: UserSettings;
+  cached: UserSettings | undefined;
   save: SettingsSave;
   serverResponds: (sent: UserSettings) => UserSettings;
 }) {
   const client = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity, retry: false } },
   });
-  client.setQueryData(USER_SETTINGS_QUERY_KEY, cached);
+  if (cached) client.setQueryData(USER_SETTINGS_QUERY_KEY, cached);
   const sent: UserSettings[] = [];
   const api = {
-    getUserSettings: vi.fn(async () => cached),
+    getUserSettings: vi.fn(async () => cached ?? searchRedesignSettings(false)),
     saveUserSettings: vi.fn(
       async (next: UserSettings, _confirmedSmartSearch?: boolean, confirmedRedesign?: boolean) => {
         sent.push(next);
@@ -467,6 +467,7 @@ async function saveSearchRedesign({
   });
   const [request] = sent;
   return {
+    generation: searchGeneration(client),
     requestSetsSearchRedesign:
       request?.search !== undefined &&
       isFieldSet(request.search, SearchSettingsSchema.field.searchRedesign),
@@ -498,6 +499,32 @@ describe("search redesign saves", () => {
     expect(result.requestSetsSearchRedesign).toBe(true);
     expect(result.requestSearchRedesign).toBe(true);
     expect(result.saved?.search?.searchRedesign).toBe(true);
+  });
+
+  it("starts a new search generation when a search redesign save changes the mode", async () => {
+    const result = await saveSearchRedesign({
+      cached: searchRedesignSettings(false),
+      save: writeSearchRedesign((current) =>
+        applyChillSettingsPatch(current, { searchRedesign: true }),
+      ),
+      serverResponds: (sent) => sent,
+    });
+
+    expect(result.saved?.search?.searchRedesign).toBe(true);
+    expect(result.generation).toBe(1);
+  });
+
+  it("starts a new search generation after a search redesign write when the prior value was unknown", async () => {
+    const result = await saveSearchRedesign({
+      cached: undefined,
+      save: writeSearchRedesign((current) =>
+        applyChillSettingsPatch(current, { searchRedesign: true }),
+      ),
+      serverResponds: (sent) => sent,
+    });
+
+    expect(result.saved?.search?.searchRedesign).toBe(true);
+    expect(result.generation).toBe(1);
   });
 
   it("sends an explicit false search redesign write and caches the saved value", async () => {

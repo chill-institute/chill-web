@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, getRouteApi, useRouter, useLocation } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { match } from "ts-pattern";
 
@@ -22,6 +22,7 @@ import { useGroupReleases } from "@/hooks/use-group-releases";
 import { useSearchFilters } from "@/hooks/use-search-filters";
 import { defaultSortDirection, formatSearchResults, normalizeQuery } from "@/lib/search";
 import { isSearchRedesignEnabled } from "@/lib/search-mode";
+import { trackerIdKey } from "@/lib/trackers";
 import {
   applyChillSettingsPatch,
   SearchResultDisplayBehavior,
@@ -35,6 +36,7 @@ import { useLastSearchTrackers, useSearchQueries } from "@/queries/search";
 import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
 import { useSearchStream } from "@/queries/search-stream";
 import { useSettingsQuery } from "@/queries/settings";
+import { USER_SETTINGS_MUTATION_KEY, type SettingsSaveContext } from "@/queries/settings-mutation";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
 
 const routeApi = getRouteApi("/search");
@@ -50,13 +52,19 @@ export function SearchPage() {
   const configQuery = useSettingsQuery();
   const indexersQuery = useIndexersQuery();
   const lastSearch = useLastSearchTrackers();
-  const redesigned = isSearchRedesignEnabled(configQuery.data);
-  const searchMode = redesigned ? "redesign" : "classic";
   const searchReady = configQuery.status === "success" && !configQuery.isPlaceholderData;
+  const redesigned = searchReady && isSearchRedesignEnabled(configQuery.data);
+  const searchMode = redesigned ? "redesign" : "classic";
   const [trackerModalOpen, setTrackerModalOpen] = useState(false);
   const [confirmedDisabledIndexerIds, setConfirmedDisabledIndexerIds] = useState<string[] | null>(
     null,
   );
+  const pendingSaveDisabledIndexerIds = useMutationState({
+    filters: { mutationKey: USER_SETTINGS_MUTATION_KEY, status: "pending" },
+    select: (mutation) =>
+      (mutation.state.context as SettingsSaveContext | undefined)?.previousSettings?.search
+        ?.disabledIndexerIds,
+  });
   const trackerReturnFocus = useRef<HTMLElement | null>(null);
   const {
     filters,
@@ -70,16 +78,20 @@ export function SearchPage() {
   const [groupReleases, setGroupReleases] = useGroupReleases();
 
   const enabledIndexers = useMemo(() => {
-    const disabled = new Set(appSettings?.disabledIndexerIds ?? []);
+    const disabled = new Set((appSettings?.disabledIndexerIds ?? []).map(trackerIdKey));
     return (indexersQuery.data ?? []).filter(
-      (indexer) => indexer.enabled && !disabled.has(indexer.id),
+      (indexer) => indexer.enabled && !disabled.has(trackerIdKey(indexer.id)),
     );
   }, [indexersQuery.data, appSettings?.disabledIndexerIds]);
-  const confirmedDisabledList = confirmedDisabledIndexerIds ?? appSettings?.disabledIndexerIds;
+  const pendingDisabledIndexerIds = pendingSaveDisabledIndexerIds.find(
+    (ids): ids is string[] => ids !== undefined,
+  );
+  const confirmedDisabledList =
+    confirmedDisabledIndexerIds ?? pendingDisabledIndexerIds ?? appSettings?.disabledIndexerIds;
   const streamEnabledIndexers = useMemo(() => {
-    const disabled = new Set(confirmedDisabledList ?? []);
+    const disabled = new Set((confirmedDisabledList ?? []).map(trackerIdKey));
     return (indexersQuery.data ?? []).filter(
-      (indexer) => indexer.enabled && !disabled.has(indexer.id),
+      (indexer) => indexer.enabled && !disabled.has(trackerIdKey(indexer.id)),
     );
   }, [indexersQuery.data, confirmedDisabledList]);
   const searchGeneration = useSearchGeneration();
@@ -388,33 +400,33 @@ export function SearchPage() {
             />
           ) : null}
           {renderContent}
-          <SearchTrackerModal
-            settings={configQuery.data}
-            open={trackerModalOpen}
-            onOpenChange={setTrackerModalOpen}
-            returnFocusRef={trackerReturnFocus}
-            indexers={indexers}
-            disabledIndexerIds={effective.disabledIndexerIds}
-            onChange={(disabledIndexerIds) => {
-              const previousConfirmed = confirmedDisabledList ?? [];
-              setConfirmedDisabledIndexerIds(previousConfirmed);
-              saveConfigMutation.mutate(
-                (settings) => applyChillSettingsPatch(settings, { disabledIndexerIds }),
-                {
-                  onSuccess: () => setConfirmedDisabledIndexerIds(null),
-                  onError: () => setConfirmedDisabledIndexerIds(null),
-                  onSettled: () => setConfirmedDisabledIndexerIds(null),
-                },
-              );
-            }}
-            disabled={saveConfigMutation.isPending}
-            lastSearch={lastSearch}
-            liveTrackers={
-              submittedQuery.length > 0 && enabledIndexers.length > 0
-                ? searchState.trackers
-                : undefined
-            }
-          />
+          {redesigned ? (
+            <SearchTrackerModal
+              settings={configQuery.data}
+              open={trackerModalOpen}
+              onOpenChange={setTrackerModalOpen}
+              returnFocusRef={trackerReturnFocus}
+              indexers={indexers}
+              disabledIndexerIds={effective.disabledIndexerIds}
+              onChange={(disabledIndexerIds) => {
+                const previousConfirmed = confirmedDisabledList ?? [];
+                setConfirmedDisabledIndexerIds(previousConfirmed);
+                saveConfigMutation.mutate(
+                  (settings) => applyChillSettingsPatch(settings, { disabledIndexerIds }),
+                  {
+                    onSettled: () => setConfirmedDisabledIndexerIds(null),
+                  },
+                );
+              }}
+              disabled={saveConfigMutation.isPending}
+              lastSearch={lastSearch}
+              liveTrackers={
+                submittedQuery.length > 0 && enabledIndexers.length > 0
+                  ? searchState.trackers
+                  : undefined
+              }
+            />
+          ) : null}
           {!settingsOpen && saveConfigMutation.error ? (
             <UserErrorAlert
               className="mx-auto mt-4 w-full max-w-2xl"

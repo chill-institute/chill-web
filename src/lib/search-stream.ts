@@ -150,12 +150,10 @@ function elapsedFromTrackerEvent(event: SearchStreamTracker) {
 function resolveTrackerStatus(
   previous: TrackerLiveStatus | undefined,
   incoming: TrackerLiveStatus | undefined,
-  count: number,
 ): TrackerLiveStatus | undefined {
   if (incoming === undefined) return previous;
   if (previous === "succeeded") return incoming === "error" ? "error" : "succeeded";
   if (previous === "error" && incoming !== "succeeded") return "error";
-  if ((incoming === "empty" || incoming === "late") && count > 0) return "succeeded";
   if (
     (incoming === "pending" || incoming === "searching") &&
     previous !== undefined &&
@@ -172,10 +170,9 @@ function applyTrackerEvent(tracker: TrackerOutcome, event: SearchStreamTracker):
   const elapsedMs = elapsedFromTrackerEvent(event);
   const incomingResults = event.status === SearchTrackerEventStatus.LATE ? [] : event.results;
   const incomingCount = uniqueIncomingCount(incomingResults);
-  const statCount =
-    event.status === SearchTrackerEventStatus.LATE ? 0 : (event.stat?.resultCount ?? 0);
-  const count = Math.max(tracker.count + incomingCount, statCount);
-  const status = resolveTrackerStatus(tracker.status, incomingStatus, count);
+  const count =
+    event.status === SearchTrackerEventStatus.LATE ? tracker.count : tracker.count + incomingCount;
+  const status = resolveTrackerStatus(tracker.status, incomingStatus);
   return {
     ...tracker,
     status,
@@ -211,36 +208,18 @@ function applyIndexerStats(trackers: TrackerOutcome[], stats: readonly IndexerSt
     const stat = stats.find((item) => item.id === tracker.id);
     if (!stat) return tracker;
     const elapsedMs = stat.elapsedMs > 0 ? stat.elapsedMs : tracker.elapsedMs;
-    const count = Math.max(tracker.count, tracker.status === "late" ? 0 : stat.resultCount);
-    let status = tracker.status;
-    if (count > 0 && status !== "succeeded" && status !== "error" && status !== "late") {
-      status = "succeeded";
-    }
     const failed =
-      status === "canceled" || status === "skipped"
+      tracker.status === "canceled" || tracker.status === "skipped" || tracker.status === "late"
         ? tracker.failed
         : tracker.failed || stat.error.trim() !== "";
-    const pending = status === "pending" || status === "searching";
-    const late = status === "late";
-    if (
-      elapsedMs === tracker.elapsedMs &&
-      count === tracker.count &&
-      failed === tracker.failed &&
-      status === tracker.status &&
-      pending === tracker.pending &&
-      late === tracker.late
-    ) {
+    if (elapsedMs === tracker.elapsedMs && failed === tracker.failed) {
       return tracker;
     }
     changed = true;
     return {
       ...tracker,
       ...(elapsedMs !== undefined ? { elapsedMs } : {}),
-      count,
       failed,
-      status,
-      pending,
-      late,
     };
   });
   return changed ? next : trackers;
@@ -407,10 +386,27 @@ export function hiddenSearchStreamResultCount(state: SearchStreamState) {
   return Math.max(0, state.results.length - state.frozenCount);
 }
 
+const nonFallbackFailureCodes = new Set([
+  "invalid_argument",
+  "unauthenticated",
+  "permission_denied",
+  "resource_exhausted",
+]);
+
 function searchStreamCanFallBackToClassic(
-  state: Pick<SearchStreamState, "phase" | "receivedTrackerEvent" | "results">,
+  state: Pick<
+    SearchStreamState,
+    "phase" | "lastSequence" | "receivedTrackerEvent" | "results" | "error"
+  >,
 ) {
-  return state.phase === "failed" && !state.receivedTrackerEvent && state.results.length === 0;
+  return (
+    state.phase === "failed" &&
+    state.lastSequence === 0n &&
+    !state.receivedTrackerEvent &&
+    state.results.length === 0 &&
+    state.error !== null &&
+    !nonFallbackFailureCodes.has(state.error.code)
+  );
 }
 
 export function selectSearchStreamView(

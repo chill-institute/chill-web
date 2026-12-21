@@ -18,6 +18,7 @@ import {
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
 import { selectSearchMode } from "@/lib/search-mode";
+import { selectSearchStreamView } from "@/lib/search-stream";
 import { createSearchStreamSession, type SearchStreamClient } from "@/queries/search-stream";
 
 function settingsWith(searchRedesign?: boolean): UserSettings {
@@ -343,6 +344,57 @@ describe("search stream session", () => {
 
     expect(session.getState()).toMatchObject({ phase: "complete", query: "messiah" });
     expect(session.getState().results.map((item) => item.id)).toEqual(["new"]);
+  });
+
+  it.each([
+    ["InvalidArgument", Code.InvalidArgument],
+    ["Unauthenticated", Code.Unauthenticated],
+    ["PermissionDenied", Code.PermissionDenied],
+    ["ResourceExhausted", Code.ResourceExhausted],
+  ])("does not fall back to classic on %s before events", async (_name, code) => {
+    const { client, calls } = controllableClient();
+    const session = createSearchStreamSession();
+    const finished = session.start({ query: "dune", mode: "redesign", client });
+    await flush();
+    calls[0].fail(new ConnectError("rejected", code));
+    await finished;
+
+    const state = session.getState();
+    expect(state.phase).toBe("failed");
+    expect(state.error?.retryable).toBe(code !== Code.ResourceExhausted ? false : true);
+    expect(selectSearchStreamView(state).fallbackToClassic).toBe(false);
+  });
+
+  it.each([
+    ["Unimplemented", Code.Unimplemented],
+    ["FailedPrecondition", Code.FailedPrecondition],
+  ])("falls back to classic on %s before events", async (_name, code) => {
+    const { client, calls } = controllableClient();
+    const session = createSearchStreamSession();
+    const finished = session.start({ query: "dune", mode: "redesign", client });
+    await flush();
+    calls[0].fail(new ConnectError("unsupported", code));
+    await finished;
+
+    const state = session.getState();
+    expect(state.phase).toBe("failed");
+    expect(selectSearchStreamView(state).fallbackToClassic).toBe(true);
+  });
+
+  it("does not fall back after Started even on an unsupported error", async () => {
+    const { client, calls } = controllableClient();
+    const session = createSearchStreamSession();
+    const finished = session.start({ query: "dune", mode: "redesign", client });
+    await flush();
+    calls[0].push(started(1, ["yts"]));
+    await flush();
+    calls[0].fail(new ConnectError("unsupported", Code.Unimplemented));
+    await finished;
+
+    const state = session.getState();
+    expect(state.phase).toBe("failed");
+    expect(state.lastSequence).toBe(1n);
+    expect(selectSearchStreamView(state).fallbackToClassic).toBe(false);
   });
 
   it("aborts the active stream on explicit abort", async () => {

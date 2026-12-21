@@ -300,8 +300,13 @@ function searchModeChanged(
   previous: UserSettings | undefined,
   saved: UserSettings,
 ) {
-  if (previous === undefined) return writeIncludesField(save, "smartSearch");
-  return (previous.search?.smartSearch ?? false) !== (saved.search?.smartSearch ?? false);
+  if (previous === undefined) {
+    return writeIncludesField(save, "smartSearch") || writeIncludesField(save, "searchRedesign");
+  }
+  return (
+    (previous.search?.smartSearch ?? false) !== (saved.search?.smartSearch ?? false) ||
+    (previous.search?.searchRedesign ?? false) !== (saved.search?.searchRedesign ?? false)
+  );
 }
 
 export function downloadFolderChanged(previous: UserSettings | undefined, saved: UserSettings) {
