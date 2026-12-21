@@ -15,23 +15,13 @@ import {
 } from "@/lib/trackers";
 import type { UserIndexer } from "@/lib/types";
 
-function TrackerLogo({
-  id,
-  name,
-  logoUrl,
-  invertInDark,
-}: {
-  id: string;
-  name: string;
-  logoUrl: string;
-  invertInDark: boolean;
-}) {
+function TrackerLogo({ id, name, logoUrl }: { id: string; name: string; logoUrl: string }) {
   const [failed, setFailed] = useState(false);
   const monogram = trackerMonogram({ id, name });
   return (
     <span
       aria-hidden="true"
-      className={`border-border-soft bg-surface-2 grid size-5 shrink-0 place-items-center rounded border ${
+      className={`border-tracker-logo-border bg-tracker-logo-bg text-tracker-logo-fg grid size-5 shrink-0 place-items-center rounded border ${
         monogram.length > 1 ? "text-2xs" : "text-xs"
       }`}
     >
@@ -39,7 +29,7 @@ function TrackerLogo({
         <img
           src={logoUrl}
           alt=""
-          className={`size-3.5 object-contain ${invertInDark ? "dark:invert" : ""}`}
+          className="size-3.5 object-contain"
           onError={() => setFailed(true)}
         />
       ) : (
@@ -137,13 +127,7 @@ function TrackerList({
           >
             <span className="flex min-w-0 flex-1 items-center justify-between gap-3 font-normal leading-tight">
               <span className="flex min-w-0 flex-1 items-center gap-2">
-                <TrackerLogo
-                  key={logoUrl}
-                  id={id}
-                  name={name}
-                  logoUrl={logoUrl}
-                  invertInDark={id === "thepiratebay"}
-                />
+                <TrackerLogo key={logoUrl} id={id} name={name} logoUrl={logoUrl} />
                 <span className="min-w-0">
                   <span className="inline-flex items-center gap-2">
                     {name}
