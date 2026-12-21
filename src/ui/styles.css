@@ -26,6 +26,9 @@
 
   --color-ring-offset: var(--color-stone-100);
   --color-ring-focus: color-mix(in oklab, var(--color-stone-950) 55%, transparent);
+  --color-tracker-logo-bg: var(--color-stone-50);
+  --color-tracker-logo-border: color-mix(in oklab, var(--color-stone-950) 15%, transparent);
+  --color-tracker-logo-fg: var(--color-stone-950);
 
   --color-rating-amber: oklch(0.769 0.188 70.08);
   --color-success: oklch(0.45 0.14 145);
