@@ -168,28 +168,30 @@ function SearchPreferences({
             </label>
           );
         })}
-        <label className={row}>
-          <span>Show results</span>
-          <NativeSelect
-            size="xs"
-            disabled={disabled}
-            aria-label="Search result display behavior"
-            name="search-result-display-behavior"
-            value={String(effective.searchResultDisplayBehavior)}
-            onChange={(event) => {
-              const next = searchResultDisplayBehaviors.find(
-                (behavior) => String(behavior) === event.target.value,
-              );
-              if (next !== undefined) persistPatch({ searchResultDisplayBehavior: next });
-            }}
-          >
-            {searchResultDisplayBehaviors.map((behavior) => (
-              <option key={behavior} value={String(behavior)}>
-                {searchResultDisplayBehaviorLabels[behavior]}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+        {!effective.searchRedesign && (
+          <label className={row}>
+            <span>Show results</span>
+            <NativeSelect
+              size="xs"
+              disabled={disabled}
+              aria-label="Search result display behavior"
+              name="search-result-display-behavior"
+              value={String(effective.searchResultDisplayBehavior)}
+              onChange={(event) => {
+                const next = searchResultDisplayBehaviors.find(
+                  (behavior) => String(behavior) === event.target.value,
+                );
+                if (next !== undefined) persistPatch({ searchResultDisplayBehavior: next });
+              }}
+            >
+              {searchResultDisplayBehaviors.map((behavior) => (
+                <option key={behavior} value={String(behavior)}>
+                  {searchResultDisplayBehaviorLabels[behavior]}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        )}
         <label className={row}>
           <span>Result titles</span>
           <NativeSelect

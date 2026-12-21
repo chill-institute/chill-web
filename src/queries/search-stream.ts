@@ -154,13 +154,11 @@ export function useSearchStream({
   enabledIndexers,
   generation,
   mode,
-  enabled,
 }: {
   query: string;
   enabledIndexers: readonly UserIndexer[];
   generation: number;
   mode: SearchMode;
-  enabled: boolean;
 }) {
   const api = useApi();
   const auth = useAuth();
@@ -177,39 +175,17 @@ export function useSearchStream({
     generation,
     enabledIndexers.map((indexer) => indexer.id).sort(),
   ]);
-  const active =
-    mode === "redesign" &&
-    enabled &&
-    auth.isAuthenticated &&
-    query.length > 0 &&
-    enabledIndexers.length > 0 &&
-    state.query === query;
+  const enabled =
+    mode === "redesign" && auth.isAuthenticated && query.length > 0 && enabledIndexers.length > 0;
+  const active = enabled && state.query === query;
 
   useLayoutEffect(() => {
-    if (
-      mode !== "redesign" ||
-      !enabled ||
-      !auth.isAuthenticated ||
-      query.length === 0 ||
-      enabledIndexers.length === 0
-    ) {
-      session.abort();
-      return;
-    }
+    if (!enabled) return;
     void session.start({ query, mode, client });
     return () => {
       session.abort();
     };
-  }, [
-    auth.isAuthenticated,
-    client,
-    enabled,
-    enabledIndexers.length,
-    mode,
-    query,
-    session,
-    sourceKey,
-  ]);
+  }, [client, enabled, mode, query, session, sourceKey]);
 
   useLayoutEffect(() => {
     if (!active) return;

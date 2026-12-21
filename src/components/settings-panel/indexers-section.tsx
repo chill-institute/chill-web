@@ -1,4 +1,5 @@
-import { useLastSearchTrackers } from "@/queries/search";
+import { useContext } from "react";
+import { LiveTrackers, useLastSearchTrackers } from "@/queries/search";
 import { TrackerList } from "@/components/tracker-list";
 import type { ChillSettings, UserIndexer } from "@/lib/types";
 
@@ -9,15 +10,14 @@ function IndexersSection({
   indexers,
   persistPatch,
   disabled,
-  showSummary = true,
 }: {
   disabled: boolean;
   effective: ChillSettings;
   indexers: UserIndexer[];
   persistPatch: PersistPatch;
-  showSummary?: boolean;
 }) {
   const lastSearch = useLastSearchTrackers();
+  const liveTrackers = useContext(LiveTrackers);
   return (
     <TrackerList
       indexers={indexers}
@@ -25,7 +25,7 @@ function IndexersSection({
       onChange={(disabledIndexerIds) => persistPatch({ disabledIndexerIds })}
       disabled={disabled}
       lastSearch={lastSearch}
-      showSummary={showSummary}
+      liveTrackers={liveTrackers}
     />
   );
 }

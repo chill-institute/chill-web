@@ -222,6 +222,13 @@ function indexerStat(id: string, resultCount: number, elapsedMs = 0, error = "")
   return create(IndexerStatSchema, { id, name: id, resultCount, elapsedMs, error });
 }
 
+async function openTrackerSettings(page: Page) {
+  await page.getByRole("button", { name: "settings", exact: true }).click();
+  const panel = page.locator('[data-page="settings"]');
+  await panel.getByRole("button", { name: /^Manage trackers/ }).click();
+  return panel;
+}
+
 async function openSearchSettings(page: Page) {
   await page.getByRole("button", { name: "settings", exact: true }).click();
   const panel = page.locator('[data-page="settings"]');
@@ -1288,10 +1295,11 @@ test.describe("search page", () => {
     );
     await expect(prompt.getByText("Found 1 more result")).toBeVisible();
     await expect(
-      authenticatedPage
-        .getByRole("group", { name: "Quick filters" })
-        .getByRole("button", { name: "trackers" }),
-    ).toBeVisible();
+      authenticatedPage.getByRole("button", { name: "trackers", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      authenticatedPage.getByRole("link", { name: "trackers", exact: true }),
+    ).toHaveCount(0);
     await expect(authenticatedPage.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
 
     await authenticatedPage.getByRole("button", { name: "Update" }).click();
@@ -1421,7 +1429,7 @@ test.describe("search page", () => {
     expect(streamRequests).toBe(0);
   });
 
-  test("search redesign opt-in saves the preference and enables streamed search with the tracker modal", async ({
+  test("search redesign opt-in enables streamed search and tracker status in settings", async ({
     authenticatedPage: page,
     mockRpc,
   }) => {
@@ -1536,14 +1544,13 @@ test.describe("search page", () => {
     await expect(page.getByText("Classic Result")).toBeHidden();
     expect(streamCalls).toBe(1);
 
-    await page.getByRole("button", { name: "trackers" }).click();
-    const trackerDialog = page.getByRole("dialog", { name: "Trackers" });
-    await expect(trackerDialog).toBeVisible();
+    const trackerDialog = await openTrackerSettings(page);
     await expect(trackerDialog.getByText("live", { exact: true })).toBeVisible();
     await expect(trackerDialog.getByText("done · 1 result").first()).toBeVisible();
-    await trackerDialog.getByRole("button", { name: "Close trackers" }).click();
+    await trackerDialog.getByRole("button", { name: "Close settings" }).click();
 
     const panelAgain = await openSearchSettings(page);
+    await expect(panelAgain.getByLabel("Search result display behavior")).toHaveCount(0);
     await panelAgain.getByRole("switch", { name: "Try to filter out nasty stuff" }).click();
     await expect.poll(() => savedSearches.length).toBe(2);
     expect(savedSearches[1]).not.toHaveProperty("searchRedesign");
@@ -1636,7 +1643,7 @@ test.describe("search page", () => {
 
     await page.goto("/search?q=ubuntu");
     await expect(page.getByText("Streamed Result")).toBeVisible();
-    await expect(page.getByRole("button", { name: "trackers" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "trackers" })).toHaveCount(0);
     expect(classicCalls).toBe(0);
     expect(streamCalls).toBe(1);
 
@@ -1647,6 +1654,7 @@ test.describe("search page", () => {
     await expect.poll(() => savedSearches.map((search) => search.searchRedesign)).toEqual([false]);
     expect(savedSearches[0]).toHaveProperty("searchRedesign", false);
     expect(storedRedesign).toBe(false);
+    await expect(panel.getByLabel("Search result display behavior")).toBeVisible();
 
     await panel.getByRole("button", { name: "Close settings" }).click();
     await expect(page.getByText("Classic Restored")).toBeVisible();
@@ -1655,9 +1663,7 @@ test.describe("search page", () => {
     expect(classicCalls).toBeGreaterThan(0);
     expect(streamCalls).toBe(1);
 
-    await page.getByRole("button", { name: "settings", exact: true }).click();
-    const settingsPanel = page.locator('[data-page="settings"]');
-    await settingsPanel.getByRole("button", { name: /^Manage trackers/ }).click();
+    const settingsPanel = await openTrackerSettings(page);
     await expect(settingsPanel.getByRole("checkbox", { name: "YTS", exact: true })).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Trackers" })).toHaveCount(0);
   });
@@ -1839,6 +1845,8 @@ test.describe("search page", () => {
     ];
     await mockRpc(
       defaultMethods({
+        GetDownloadFolder: {},
+        GetUserProfile: {},
         GetUserSettings: userSettings({ searchRedesign: true }),
         GetIndexers: indexersResponse([indexer({ id: "yts", name: "YTS" })]),
       }),
@@ -1859,9 +1867,9 @@ test.describe("search page", () => {
     await expect(authenticatedPage.getByText("Search failed halfway.")).toBeVisible();
     await expect(authenticatedPage.getByText("Found 1 more result")).toBeVisible();
 
-    await authenticatedPage.getByRole("button", { name: "trackers" }).click();
-    await authenticatedPage.getByRole("checkbox", { name: "YTS", exact: true }).click();
-    await authenticatedPage.getByRole("button", { name: "Done" }).click();
+    const settings = await openTrackerSettings(authenticatedPage);
+    await settings.getByRole("checkbox", { name: "YTS", exact: true }).click();
+    await settings.getByRole("button", { name: "Close settings" }).click();
 
     await expect(authenticatedPage.getByText("no trackers enabled.")).toBeVisible();
     await expect(authenticatedPage.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
@@ -1869,41 +1877,6 @@ test.describe("search page", () => {
     await expect(authenticatedPage.getByRole("button", { name: "Update" })).toHaveCount(0);
   });
 
-  test("waits for SaveUserSettings before restarting SearchStream after tracker toggle", async ({
-    authenticatedPage,
-    mockRpc,
-  }) => {
-    let streamRequests = 0;
-    const heldSaves: Array<() => void> = [];
-    await mockRpc(
-      defaultMethods({
-        GetUserSettings: userSettings({ searchRedesign: true }),
-      }),
-    );
-    await authenticatedPage.route("**/chill.v4.UserService/SearchStream", (route) => {
-      streamRequests += 1;
-      return route.fulfill({
-        status: 200,
-        contentType: "application/connect+json",
-        body: connectStreamBody([startedEvent(1, ["yts", "rarbg"]), doneEvent(2)]),
-      });
-    });
-    await authenticatedPage.route("**/chill.v4.UserService/SaveUserSettings", async (route) => {
-      await new Promise<void>((resolve) => heldSaves.push(resolve));
-      await fulfillSubmittedSettings(route);
-    });
-
-    await authenticatedPage.goto("/search?q=ubuntu");
-    await expect.poll(() => streamRequests).toBe(1);
-    await authenticatedPage.getByRole("button", { name: "trackers" }).click();
-    await authenticatedPage.getByRole("checkbox", { name: "RARBG", exact: true }).click();
-    await expect.poll(() => heldSaves.length).toBeGreaterThan(0);
-    await authenticatedPage.waitForTimeout(150);
-    expect(streamRequests).toBe(1);
-
-    heldSaves.shift()?.();
-    await expect.poll(() => streamRequests).toBe(2);
-  });
   test("shows loading while cached classic settings refresh", async ({
     authenticatedPage,
     mockRpc,
@@ -1984,9 +1957,7 @@ test.describe("search page", () => {
 
     await authenticatedPage.goto("/search?q=ubuntu");
     await expect.poll(() => streamRequests).toBe(1);
-    await authenticatedPage.getByRole("button", { name: "settings", exact: true }).click();
-    const settings = authenticatedPage.locator('[data-page="settings"]');
-    await settings.getByRole("button", { name: /^Manage trackers/ }).click();
+    const settings = await openTrackerSettings(authenticatedPage);
     await settings.getByRole("checkbox", { name: "RARBG", exact: true }).click();
     await expect.poll(() => heldSaves.length).toBeGreaterThan(0);
     await authenticatedPage.waitForTimeout(150);
@@ -1996,10 +1967,7 @@ test.describe("search page", () => {
     await expect.poll(() => streamRequests).toBe(2);
   });
 
-  test("uses tracker edits from settings after a tracker modal toggle", async ({
-    authenticatedPage,
-    mockRpc,
-  }) => {
+  test("keeps tracker edits after reopening settings", async ({ authenticatedPage, mockRpc }) => {
     let streamRequests = 0;
     await mockRpc(
       defaultMethods({
@@ -2023,14 +1991,13 @@ test.describe("search page", () => {
 
     await authenticatedPage.goto("/search?q=ubuntu");
     await expect.poll(() => streamRequests).toBe(1);
-    await authenticatedPage.getByRole("button", { name: "trackers" }).click();
-    await authenticatedPage.getByRole("checkbox", { name: "RARBG", exact: true }).click();
-    await authenticatedPage.getByRole("button", { name: "Done" }).click();
+    const first = await openTrackerSettings(authenticatedPage);
+    await first.getByRole("checkbox", { name: "RARBG", exact: true }).click();
+    await first.getByRole("button", { name: "Close settings" }).click();
     await expect.poll(() => streamRequests).toBe(2);
 
-    await authenticatedPage.getByRole("button", { name: "settings", exact: true }).click();
-    const settings = authenticatedPage.locator('[data-page="settings"]');
-    await settings.getByRole("button", { name: /^Manage trackers/ }).click();
+    const settings = await openTrackerSettings(authenticatedPage);
+    await expect(settings.getByRole("checkbox", { name: "RARBG", exact: true })).not.toBeChecked();
     await settings.getByRole("checkbox", { name: "RARBG", exact: true }).click();
     await expect.poll(() => streamRequests).toBe(3);
   });

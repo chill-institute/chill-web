@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { createContext, useLayoutEffect } from "react";
 import {
   skipToken,
   useQueries,
@@ -16,6 +16,7 @@ import type { SearchResult, UserIndexer } from "@/lib/types";
 import { SEARCH_QUERY_KEY } from "@/queries/keys";
 
 const lastSearchKey = ["last-search-trackers"] as const;
+export const LiveTrackers = createContext<readonly TrackerOutcome[] | undefined>(undefined);
 
 function useLastSearchTrackers() {
   return useQuery<TrackerOutcome[]>({ queryKey: lastSearchKey, queryFn: skipToken }).data;

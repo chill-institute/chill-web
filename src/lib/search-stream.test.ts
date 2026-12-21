@@ -194,7 +194,6 @@ describe("search stream state machine", () => {
     expect(state.results.map((item) => item.id)).toEqual(["a", "b", "c"]);
     expect(accumulated.results.map((item) => item.id)).toEqual(["a", "b"]);
     expect(accumulated.hiddenCount).toBe(1);
-    expect(accumulated.canReveal).toBe(true);
     expect(visibleSearchStreamResults(state).map((item) => item.id)).toEqual(["a", "b"]);
     expect(hiddenSearchStreamResultCount(state)).toBe(1);
 
@@ -207,7 +206,6 @@ describe("search stream state machine", () => {
     state = apply(state, [done(7, 3n)]);
     const complete = selectSearchStreamView(state);
     expect(complete.phase).toBe("complete");
-    expect(complete.complete).toBe(true);
     expect(complete.error).toBeNull();
     expect(complete.hasPending).toBe(false);
     expect(complete.results.map((item) => item.id)).toEqual(["a", "b", "c"]);

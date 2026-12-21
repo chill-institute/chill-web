@@ -56,7 +56,6 @@ type TrackerListProps = {
   disabled?: boolean;
   lastSearch?: readonly TrackerOutcome[];
   liveTrackers?: readonly TrackerOutcome[];
-  showSummary?: boolean;
 };
 
 function TrackerList({
@@ -66,7 +65,6 @@ function TrackerList({
   disabled = false,
   lastSearch,
   liveTrackers,
-  showSummary = true,
 }: TrackerListProps) {
   const off = new Set(disabledIndexerIds.map(trackerIdKey));
   const selected = indexers.filter(({ id }) => !off.has(trackerIdKey(id))).length;
@@ -187,13 +185,6 @@ function TrackerList({
           </CheckboxField>
         );
       })}
-      {showSummary ? (
-        <p className="text-fg-3 px-5 pt-3 pb-3 text-sm sm:px-6" role="status">
-          {selected
-            ? `${selected} of ${indexers.length} on`
-            : "All trackers are off. Turn one on to search."}
-        </p>
-      ) : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { Link, getRouteApi, useRouter, useLocation } from "@tanstack/react-router";
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -8,7 +8,6 @@ import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
 import { SearchStreamError } from "@/components/search-stream-notices";
-import { SearchTrackerModal } from "@/components/search-tracker-modal";
 import { recoveryTriggerId, settingsMask } from "@/components/shell-settings-menu";
 import { Button } from "@/ui/components/ui/button";
 import { QuickFilters } from "@/components/quick-filters";
@@ -21,10 +20,9 @@ import { useFastestMode } from "@/hooks/use-fastest-mode";
 import { useGroupReleases } from "@/hooks/use-group-releases";
 import { useSearchFilters } from "@/hooks/use-search-filters";
 import { defaultSortDirection, formatSearchResults, normalizeQuery } from "@/lib/search";
-import { isSearchRedesignEnabled } from "@/lib/search-mode";
+import { selectSearchMode } from "@/lib/search-mode";
 import { trackerIdKey } from "@/lib/trackers";
 import {
-  applyChillSettingsPatch,
   SearchResultDisplayBehavior,
   SortDirection,
   toChillSettings,
@@ -32,7 +30,7 @@ import {
 } from "@/lib/types";
 import { combineQueries } from "@/queries/combine";
 import { useIndexersQuery } from "@/queries/indexers";
-import { useLastSearchTrackers, useSearchQueries } from "@/queries/search";
+import { LiveTrackers, useSearchQueries } from "@/queries/search";
 import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
 import { useSearchStream } from "@/queries/search-stream";
 import { useSettingsQuery } from "@/queries/settings";
@@ -56,7 +54,6 @@ export function SearchPage() {
 
   const configQuery = useSettingsQuery();
   const indexersQuery = useIndexersQuery();
-  const lastSearch = useLastSearchTrackers();
   const searchReady = configQuery.status === "success" && !configQuery.isPlaceholderData;
   const pendingSaveSearchRedesign = useMutationState({
     filters: { mutationKey: USER_SETTINGS_MUTATION_KEY, status: "pending" },
@@ -69,15 +66,8 @@ export function SearchPage() {
           }
         : null,
   }).find((entry): entry is { searchRedesign: boolean } => entry !== null);
-  const redesigned =
-    searchReady &&
-    (pendingSaveSearchRedesign
-      ? pendingSaveSearchRedesign.searchRedesign
-      : isSearchRedesignEnabled(configQuery.data));
-  const searchMode = redesigned ? "redesign" : "classic";
-  const [trackerModalOpen, setTrackerModalOpen] = useState(false);
-  const [confirmedDisabledIndexerIds, setConfirmedDisabledIndexerIds] = useState<string[] | null>(
-    null,
+  const searchMode = selectSearchMode(
+    searchReady ? { search: pendingSaveSearchRedesign ?? configQuery.data.search } : undefined,
   );
   const pendingSaveDisabledIndexerIds = useMutationState({
     filters: { mutationKey: USER_SETTINGS_MUTATION_KEY, status: "pending" },
@@ -85,7 +75,6 @@ export function SearchPage() {
       (mutation.state.context as SettingsSaveContext | undefined)?.previousSettings?.search
         ?.disabledIndexerIds,
   });
-  const trackerReturnFocus = useRef<HTMLElement | null>(null);
   const {
     filters,
     settings: appSettings,
@@ -106,8 +95,7 @@ export function SearchPage() {
   const pendingDisabledIndexerIds = pendingSaveDisabledIndexerIds.find(
     (ids): ids is string[] => ids !== undefined,
   );
-  const confirmedDisabledList =
-    confirmedDisabledIndexerIds ?? pendingDisabledIndexerIds ?? appSettings?.disabledIndexerIds;
+  const confirmedDisabledList = pendingDisabledIndexerIds ?? appSettings?.disabledIndexerIds;
   const streamEnabledIndexers = useMemo(() => {
     const disabled = new Set((confirmedDisabledList ?? []).map(trackerIdKey));
     return (indexersQuery.data ?? []).filter(
@@ -125,10 +113,8 @@ export function SearchPage() {
     enabledIndexers: streamEnabledIndexers,
     generation: searchGeneration,
     mode: searchMode,
-    enabled: searchReady && redesigned,
   });
-  const streamFallback = redesigned && searchReady && streamSearch.fallbackToClassic;
-  const usingStream = redesigned && !streamFallback;
+  const usingStream = searchMode === "redesign" && !streamSearch.fallbackToClassic;
   const classicSearchState = useSearchQueries(
     submittedQuery,
     enabledIndexers,
@@ -145,7 +131,12 @@ export function SearchPage() {
   const streamError = streamActive ? streamSearch.error : null;
   const behavior = appSettings?.searchResultDisplayBehavior;
   const isFastestMode = !usingStream && behavior === SearchResultDisplayBehavior.FASTEST;
-  const fastestMode = useFastestMode(isFastestMode, submittedQuery, searchState, searchSourceKey);
+  const fastestMode = useFastestMode(
+    isFastestMode,
+    submittedQuery,
+    classicSearchState,
+    searchSourceKey,
+  );
   const displayedResults = isFastestMode ? fastestMode.results : searchState.results;
 
   const formattedResults = useMemo(
@@ -273,12 +264,7 @@ export function SearchPage() {
                 <Button
                   id={recoveryTriggerId}
                   size="sm"
-                  onClick={(event) => {
-                    if (redesigned) {
-                      trackerReturnFocus.current = event.currentTarget;
-                      setTrackerModalOpen(true);
-                      return;
-                    }
+                  onClick={() => {
                     void router.navigate({
                       to: ".",
                       search: true,
@@ -425,33 +411,6 @@ export function SearchPage() {
             />
           ) : null}
           {renderContent}
-          {redesigned ? (
-            <SearchTrackerModal
-              settings={configQuery.data}
-              open={trackerModalOpen}
-              onOpenChange={setTrackerModalOpen}
-              returnFocusRef={trackerReturnFocus}
-              indexers={indexers}
-              disabledIndexerIds={effective.disabledIndexerIds}
-              onChange={(disabledIndexerIds) => {
-                const previousConfirmed = confirmedDisabledList ?? [];
-                setConfirmedDisabledIndexerIds(previousConfirmed);
-                saveConfigMutation.mutate(
-                  (settings) => applyChillSettingsPatch(settings, { disabledIndexerIds }),
-                  {
-                    onSettled: () => setConfirmedDisabledIndexerIds(null),
-                  },
-                );
-              }}
-              disabled={saveConfigMutation.isPending}
-              lastSearch={lastSearch}
-              liveTrackers={
-                submittedQuery.length > 0 && enabledIndexers.length > 0
-                  ? searchState.trackers
-                  : undefined
-              }
-            />
-          ) : null}
           {!settingsOpen && saveConfigMutation.error ? (
             <UserErrorAlert
               className="mx-auto mt-4 w-full max-w-2xl"
@@ -464,41 +423,28 @@ export function SearchPage() {
     .exhaustive();
 
   return (
-    <SearchShell contentWidth="wide">
-      <section
-        data-page="search"
-        className="flex flex-col gap-3 lg:gap-6"
-        aria-busy={combined.status === "pending"}
-      >
-        <h1 className="sr-only">Search results</h1>
-        {submittedQuery.length > 0 ? (
-          <QuickFilters
-            trackerAction={
-              redesigned ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={combined.status !== "success"}
-                  onClick={(event) => {
-                    trackerReturnFocus.current = event.currentTarget;
-                    setTrackerModalOpen(true);
-                  }}
-                >
-                  trackers
-                </Button>
-              ) : null
-            }
-            className="lg:px-2.5"
-            filters={filters}
-            disabled={combined.status !== "success"}
-            onResolutionChange={setResolution}
-            onCodecChange={setCodec}
-            onSortChange={setLocalSort}
-            groupReleases={{ enabled: groupReleases, onChange: setGroupReleases }}
-          />
-        ) : null}
-        {content}
-      </section>
-    </SearchShell>
+    <LiveTrackers value={streamActive ? streamSearch.trackers : undefined}>
+      <SearchShell contentWidth="wide">
+        <section
+          data-page="search"
+          className="flex flex-col gap-3 lg:gap-6"
+          aria-busy={combined.status === "pending"}
+        >
+          <h1 className="sr-only">Search results</h1>
+          {submittedQuery.length > 0 ? (
+            <QuickFilters
+              className="lg:px-2.5"
+              filters={filters}
+              disabled={combined.status !== "success"}
+              onResolutionChange={setResolution}
+              onCodecChange={setCodec}
+              onSortChange={setLocalSort}
+              groupReleases={{ enabled: groupReleases, onChange: setGroupReleases }}
+            />
+          ) : null}
+          {content}
+        </section>
+      </SearchShell>
+    </LiveTrackers>
   );
 }

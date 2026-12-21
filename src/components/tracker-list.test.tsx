@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   IndexerStatus,
@@ -10,25 +11,11 @@ import {
   type UserSettings,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
-import { SearchTrackerModal } from "@/components/search-tracker-modal";
+import { LiveTrackers, cacheLastSearchTrackers } from "@/queries/search";
 import { IndexersSection } from "@/components/settings-panel/indexers-section";
 import { TrackerList } from "@/components/tracker-list";
-import { isSearchRedesignEnabled } from "@/lib/search-mode";
 import { nextDisabledIndexerIds, type TrackerOutcome } from "@/lib/trackers";
 import { toChillSettings } from "@/lib/types";
-
-const lastSearchState = vi.hoisted(() => ({
-  value: undefined as readonly TrackerOutcome[] | undefined,
-}));
-
-vi.mock("@/queries/search", () => ({
-  useLastSearchTrackers: () => lastSearchState.value,
-}));
-
-vi.mock("@/ui/components/responsive-modal", () => ({
-  ResponsiveModal: ({ open, children }: { open: boolean; children?: unknown }) =>
-    open ? children : null,
-}));
 
 function makeIndexers(): UserIndexer[] {
   return [
@@ -82,26 +69,26 @@ function statusText(html: string, id: string) {
 }
 
 describe("shared tracker list", () => {
-  it("renders the shared tracker list in settings and the search tracker modal", () => {
-    lastSearchState.value = [{ id: "yts", count: 3, failed: false }];
-    const settingsHtml = renderToStaticMarkup(
-      <IndexersSection
-        indexers={makeIndexers()}
-        effective={toChillSettings(userSettings())}
-        persistPatch={() => {}}
-        disabled={false}
-      />,
-    );
-    const searchHtml = renderToStaticMarkup(
-      <SearchTrackerModal
-        settings={userSettings(true)}
-        open
-        onOpenChange={() => {}}
-        indexers={makeIndexers()}
-        disabledIndexerIds={[]}
-        onChange={() => {}}
-      />,
-    );
+  it("shows live status in settings during search and the last result otherwise", () => {
+    const client = new QueryClient();
+    cacheLastSearchTrackers(client, [{ id: "yts", count: 3, failed: false }]);
+    const render = (live?: TrackerOutcome[]) =>
+      renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <LiveTrackers value={live}>
+            <IndexersSection
+              indexers={makeIndexers()}
+              effective={toChillSettings(userSettings())}
+              persistPatch={() => {}}
+              disabled={false}
+            />
+            ,
+          </LiveTrackers>
+        </QueryClientProvider>,
+      );
+    const settingsHtml = render();
+    const searchHtml = render([{ id: "yts", count: 0, failed: false, status: "searching" }]);
+    expect(statusText(searchHtml, "yts")).toBe("searching");
 
     for (const html of [settingsHtml, searchHtml]) {
       expect(html).toContain('data-slot="tracker-list"');
@@ -153,7 +140,6 @@ describe("shared tracker list", () => {
     });
 
     expect(checkboxTag(html, "All trackers")).toContain('aria-checked="false"');
-    expect(html).toContain("All trackers are off. Turn one on to search.");
     expect(html).not.toContain('aria-checked="mixed"');
   });
 
@@ -237,30 +223,5 @@ describe("live tracker status", () => {
 
     expect(statusText(html, "yts")).toBe("7 results");
     expect(html).toContain(">last search</span>");
-  });
-});
-
-describe("search tracker modal gating", () => {
-  const props = {
-    open: true,
-    onOpenChange: () => {},
-    indexers: makeIndexers(),
-    disabledIndexerIds: [],
-    onChange: () => {},
-  };
-
-  it("gates the redesigned tracker modal with searchRedesign", () => {
-    const classic = userSettings(false);
-    const absent = userSettings();
-    expect(isSearchRedesignEnabled(classic)).toBe(false);
-    expect(isSearchRedesignEnabled(absent)).toBe(false);
-    expect(renderToStaticMarkup(<SearchTrackerModal settings={classic} {...props} />)).toBe("");
-    expect(renderToStaticMarkup(<SearchTrackerModal settings={absent} {...props} />)).toBe("");
-    expect(renderToStaticMarkup(<SearchTrackerModal settings={undefined} {...props} />)).toBe("");
-
-    const redesign = userSettings(true);
-    expect(isSearchRedesignEnabled(redesign)).toBe(true);
-    const html = renderToStaticMarkup(<SearchTrackerModal settings={redesign} {...props} />);
-    expect(html).toContain('data-slot="tracker-list"');
   });
 });

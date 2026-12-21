@@ -51,18 +51,13 @@ export type SearchStreamAction =
 export type SearchStreamView = {
   phase: SearchStreamPhase;
   results: SearchResult[];
-  allResults: readonly SearchResult[];
   hiddenCount: number;
   trackers: TrackerOutcome[];
   totalCount: number;
-  pendingCount: number;
-  nonEmptyResolvedCount: number;
   failedCount: number;
   hasPending: boolean;
-  complete: boolean;
   error: SearchStreamFailureInfo | null;
   firstError: null;
-  canReveal: boolean;
   fallbackToClassic: boolean;
 };
 
@@ -423,26 +418,17 @@ export function selectSearchStreamView(
   const hiddenCount = hiddenSearchStreamResultCount(state);
   const failedTrackers = state.trackers.filter((tracker) => tracker.failed).length;
   const failedCount = state.phase === "failed" ? Math.max(1, failedTrackers) : failedTrackers;
-  const pendingCount = state.trackers.filter((tracker) => tracker.pending).length;
-  const nonEmptyResolvedCount = state.trackers.filter(
-    (tracker) => tracker.status === "succeeded" && tracker.count > 0,
-  ).length;
   const hasPending = state.phase === "idle" || state.phase === "streaming";
   return {
     phase: state.phase,
     results,
-    allResults: state.results,
     hiddenCount,
     trackers: state.trackers,
     totalCount: state.selectedTrackerIds.length || fallbackTotalCount,
-    pendingCount,
-    nonEmptyResolvedCount,
     failedCount,
     hasPending,
-    complete: isTerminalPhase(state.phase),
     error: state.error,
     firstError: null,
-    canReveal: hiddenCount > 0,
     fallbackToClassic: searchStreamCanFallBackToClassic(state),
   };
 }

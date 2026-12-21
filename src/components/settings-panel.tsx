@@ -234,7 +234,6 @@ export function SettingsPanel({
                 indexers={trackers}
                 persistPatch={persistPatch}
                 disabled={trackersDisabled}
-                showSummary={false}
               />
             )}
           </fieldset>
