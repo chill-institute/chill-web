@@ -82,6 +82,10 @@ Reuse before writing markup: `Button`, `IconButton`, `Tabs`/`TabsList`/
 `PosterCard`, and `ResponsiveModal`, `SettingsModal`, or the shadcn dialog and
 drawer primitives for overlays.
 
+Tracker logos render from the engine `logoUrl` on the fixed light
+`tracker-logo` tile in both themes. Do not add per-indexer color filters or
+theme-specific logo swaps.
+
 Pick appearance with the component's variant and size props. Outside
 `src/ui/components/`, lint rejects classes that restyle a component, arbitrary
 values, and inline styles. Exceptions and contracts live in
