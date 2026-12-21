@@ -16,7 +16,7 @@ import { SearchResults } from "@/components/search-results";
 import { SearchShell } from "@/components/search-shell";
 import { useAuth } from "@/auth/auth";
 import { EmptyState } from "@/ui/components/empty-state";
-import { useFastestMode } from "@/hooks/use-fastest-mode";
+import { getSearchUpdateToast, useFastestMode } from "@/hooks/use-fastest-mode";
 import { useGroupReleases } from "@/hooks/use-group-releases";
 import { useSearchFilters } from "@/hooks/use-search-filters";
 import { defaultSortDirection, formatSearchResults, normalizeQuery } from "@/lib/search";
@@ -159,53 +159,24 @@ export function SearchPage() {
     ],
   );
 
-  const fastestToastActionLabel = fastestMode.toast?.action.label ?? null;
-  const fastestToastIntentQuery = fastestMode.toast?.action.intent.query ?? null;
-  const fastestToastId = fastestMode.toast?.id ?? null;
-  const fastestToastKind = fastestMode.toast?.kind ?? null;
-  const fastestToastMessage = fastestMode.toast?.message ?? null;
-  const dispatchFastestIntent = fastestMode.dispatch;
-  const fastestToastDescriptor = useMemo(() => {
-    if (
-      !fastestToastActionLabel ||
-      !fastestToastIntentQuery ||
-      !fastestToastId ||
-      !fastestToastKind ||
-      !fastestToastMessage
-    ) {
-      return null;
-    }
-    return {
-      action: {
-        label: fastestToastActionLabel,
-        onClick: () => dispatchFastestIntent({ query: fastestToastIntentQuery, tag: "showAll" }),
-      },
-      id: fastestToastId,
-      kind: fastestToastKind,
-      message: fastestToastMessage,
-      position: "bottom-center" as const,
-    };
-  }, [
-    dispatchFastestIntent,
-    fastestToastActionLabel,
-    fastestToastId,
-    fastestToastIntentQuery,
-    fastestToastKind,
-    fastestToastMessage,
-  ]);
-
   const { hiddenCount, reveal } = streamSearch;
-  const streamToast = useMemo(() => {
-    if (!streamActive || !hiddenCount) return null;
+  const { dispatch, toast } = fastestMode;
+  const update =
+    streamActive && hiddenCount > 0 ? getSearchUpdateToast(submittedQuery, hiddenCount) : toast;
+  const { id, kind, message, action } = update ?? {};
+  const label = action?.label;
+  const query = action?.intent.query;
+  const updateToast = useMemo(() => {
+    if (!id || !kind || !message || !label || !query) return null;
     return {
-      action: { label: "Update", onClick: reveal },
-      id: "search-stream",
-      kind: "default" as const,
-      message: `Found ${hiddenCount} more ${hiddenCount === 1 ? "result" : "results"}`,
+      action: { label, onClick: streamActive ? reveal : () => dispatch({ query, tag: "showAll" }) },
+      id,
+      kind,
+      message,
       position: "bottom-center" as const,
     };
-  }, [streamActive, hiddenCount, reveal]);
-  useSonnerToastDescriptor(streamToast ?? fastestToastDescriptor);
+  }, [dispatch, id, kind, label, message, query, reveal, streamActive]);
+  useSonnerToastDescriptor(updateToast);
 
   const renderPhase = (() => {
     if (!submittedQuery) return "idle";
@@ -288,26 +259,6 @@ export function SearchPage() {
           />
         ))
         .with("failed", () => {
-          if (usingStream) {
-            const message =
-              streamError?.message ??
-              (searchState.failedCount < searchState.totalCount
-                ? "No matches found. Some sources were unavailable."
-                : "Search is temporarily unavailable.");
-            return (
-              <EmptyState
-                icon="📡"
-                title={message}
-                action={
-                  streamError && !streamError.retryable ? undefined : (
-                    <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
-                      try again
-                    </Button>
-                  )
-                }
-              />
-            );
-          }
           const error = searchState.firstError;
           if (
             error instanceof ConnectError &&
@@ -326,11 +277,13 @@ export function SearchPage() {
           return (
             <EmptyState
               icon="📡"
-              title={message}
+              title={streamError?.message ?? message}
               action={
-                <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
-                  try again
-                </Button>
+                streamError && !streamError.retryable ? undefined : (
+                  <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
+                    try again
+                  </Button>
+                )
               }
             />
           );
