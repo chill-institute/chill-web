@@ -174,7 +174,7 @@ describe("search stream state machine", () => {
       pending: false,
     });
     expect(trackerLiveStatus(trackerById(state, "yts"))).toBe("done · 1 result · 420ms");
-    expect(trackerById(state, "slow")).toMatchObject({ status: "pending", pending: true });
+    expect(trackerById(state, "slow")).toMatchObject({ status: "searching", pending: true });
 
     state = apply(state, [previewReady(5)]);
     const frozen = selectSearchStreamView(state);
@@ -558,7 +558,7 @@ describe("search stream state machine", () => {
     expect(trackerLiveStatus(trackerById(state, "d"))).toBe("error");
     expect(trackerLiveStatus(trackerById(state, "e"))).toBe("canceled");
     expect(trackerLiveStatus(trackerById(state, "f"))).toBe("skipped");
-    expect(trackerLiveStatus(trackerById(state, "g"))).toBe("queued");
+    expect(trackerLiveStatus(trackerById(state, "g"))).toBe("searching");
     expect(selectSearchStreamView(state).failedCount).toBe(1);
 
     state = apply(state, [done(8, 1n)]);

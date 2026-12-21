@@ -1283,7 +1283,15 @@ test.describe("search page", () => {
     await expect(authenticatedPage.getByText("Ubuntu Preview A")).toBeVisible();
     await expect(authenticatedPage.getByText("Ubuntu Preview B")).toBeVisible();
     await expect(authenticatedPage.getByText("Ubuntu Late C")).toBeHidden();
-    await expect(authenticatedPage.getByText("Found 1 more result")).toBeVisible();
+    const prompt = authenticatedPage.locator(
+      '[data-sonner-toaster][data-y-position="bottom"][data-x-position="center"]',
+    );
+    await expect(prompt.getByText("Found 1 more result")).toBeVisible();
+    await expect(
+      authenticatedPage
+        .getByRole("group", { name: "Quick filters" })
+        .getByRole("button", { name: "trackers" }),
+    ).toBeVisible();
     await expect(authenticatedPage.locator('[data-page="search"] [role="alert"]')).toHaveCount(0);
 
     await authenticatedPage.getByRole("button", { name: "Update" }).click();
@@ -1511,7 +1519,7 @@ test.describe("search page", () => {
     expect(streamCalls).toBe(0);
 
     const panel = await openSearchSettings(page);
-    const toggle = panel.getByRole("switch", { name: "search redesign (beta)" });
+    const toggle = panel.getByRole("switch", { name: "Search redesign (beta)", exact: true });
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await toggle.click();
     await expect.poll(() => savedSearches.map((search) => search.searchRedesign)).toEqual([true]);
@@ -1633,7 +1641,7 @@ test.describe("search page", () => {
     expect(streamCalls).toBe(1);
 
     const panel = await openSearchSettings(page);
-    const toggle = panel.getByRole("switch", { name: "search redesign (beta)" });
+    const toggle = panel.getByRole("switch", { name: "Search redesign (beta)", exact: true });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     await toggle.click();
     await expect.poll(() => savedSearches.map((search) => search.searchRedesign)).toEqual([false]);

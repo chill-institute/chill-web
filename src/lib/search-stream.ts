@@ -119,7 +119,7 @@ function newTracker(id: string): TrackerOutcome {
     count: 0,
     pending: true,
     late: false,
-    status: "pending",
+    status: "searching",
   };
 }
 

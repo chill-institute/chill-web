@@ -66,7 +66,7 @@ const toggles = [
   ["filterNastyResults", "Try to filter out nasty stuff"],
   ["filterResultsWithNoSeeders", "Hide results with no seeders"],
   ["smartSearch", "Smart search (beta)"],
-  ["searchRedesign", "search redesign (beta)"],
+  ["searchRedesign", "Search redesign (beta)"],
 ] as const;
 
 const toggleDescriptions: Partial<Record<(typeof toggles)[number][0], string>> = {

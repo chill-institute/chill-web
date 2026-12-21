@@ -7,7 +7,7 @@ import { match } from "ts-pattern";
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
-import { SearchStreamError, SearchStreamUpdate } from "@/components/search-stream-notices";
+import { SearchStreamError } from "@/components/search-stream-notices";
 import { SearchTrackerModal } from "@/components/search-tracker-modal";
 import { recoveryTriggerId, settingsMask } from "@/components/shell-settings-menu";
 import { Button } from "@/ui/components/ui/button";
@@ -203,7 +203,18 @@ export function SearchPage() {
     fastestToastMessage,
   ]);
 
-  useSonnerToastDescriptor(fastestToastDescriptor);
+  const { hiddenCount, reveal } = streamSearch;
+  const streamToast = useMemo(() => {
+    if (!streamActive || !hiddenCount) return null;
+    return {
+      action: { label: "Update", onClick: reveal },
+      id: "search-stream",
+      kind: "default" as const,
+      message: `Found ${hiddenCount} more ${hiddenCount === 1 ? "result" : "results"}`,
+      position: "bottom-center" as const,
+    };
+  }, [streamActive, hiddenCount, reveal]);
+  useSonnerToastDescriptor(streamToast ?? fastestToastDescriptor);
 
   const renderPhase = (() => {
     if (!submittedQuery) return "idle";
@@ -413,12 +424,6 @@ export function SearchPage() {
               className="mx-auto w-full max-w-7xl"
             />
           ) : null}
-          {streamActive && streamSearch.hiddenCount > 0 ? (
-            <SearchStreamUpdate
-              hiddenCount={streamSearch.hiddenCount}
-              onUpdate={streamSearch.reveal}
-            />
-          ) : null}
           {renderContent}
           {redesigned ? (
             <SearchTrackerModal
@@ -466,22 +471,23 @@ export function SearchPage() {
         aria-busy={combined.status === "pending"}
       >
         <h1 className="sr-only">Search results</h1>
-        {redesigned ? (
-          <div className="flex justify-end lg:px-2.5">
-            <Button
-              size="sm"
-              disabled={combined.status !== "success"}
-              onClick={(event) => {
-                trackerReturnFocus.current = event.currentTarget;
-                setTrackerModalOpen(true);
-              }}
-            >
-              trackers
-            </Button>
-          </div>
-        ) : null}
         {submittedQuery.length > 0 ? (
           <QuickFilters
+            trackerAction={
+              redesigned ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={combined.status !== "success"}
+                  onClick={(event) => {
+                    trackerReturnFocus.current = event.currentTarget;
+                    setTrackerModalOpen(true);
+                  }}
+                >
+                  trackers
+                </Button>
+              ) : null
+            }
             className="lg:px-2.5"
             filters={filters}
             disabled={combined.status !== "success"}

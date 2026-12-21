@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SearchStreamError, SearchStreamUpdate } from "./search-stream-notices";
+import { SearchStreamError } from "./search-stream-notices";
 
 describe("search stream notices", () => {
-  it("renders an update control with the accumulated result count", () => {
-    const one = renderToStaticMarkup(<SearchStreamUpdate hiddenCount={1} onUpdate={() => {}} />);
-    expect(one).toContain("Found 1 more result");
-    expect(one).toContain(">Update<");
-
-    const many = renderToStaticMarkup(<SearchStreamUpdate hiddenCount={3} onUpdate={() => {}} />);
-    expect(many).toContain("Found 3 more results");
-    expect(many).toContain(">Update<");
-  });
-
   it("renders the stream error message and retries only when retryable", () => {
     const retryable = renderToStaticMarkup(
       <SearchStreamError

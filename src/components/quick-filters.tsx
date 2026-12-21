@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { CheckboxField } from "@/ui/components/checkbox-field";
 import { NativeSelect } from "@/ui/components/ui/native-select";
 import { cn } from "@/ui/lib/cn";
@@ -19,6 +19,7 @@ type QuickFilterSort = {
 };
 
 type Props = {
+  trackerAction?: ReactNode;
   filters: FilterState;
   onResolutionChange: (
     update: (values: FilterState["resolution"]) => FilterState["resolution"],
@@ -80,6 +81,7 @@ function FilterGroup({
 }
 
 export function QuickFilters({
+  trackerAction,
   filters,
   onResolutionChange,
   onCodecChange,
@@ -97,6 +99,7 @@ export function QuickFilters({
       <div
         className={cn(
           "flex flex-col gap-3",
+          trackerAction && "@2xl:flex-wrap",
           inlineOnDesktop
             ? "md:flex-row md:items-center md:gap-x-4 md:gap-y-2"
             : "@2xl:flex-row @2xl:items-center @2xl:gap-x-4 @2xl:gap-y-2",
@@ -213,6 +216,7 @@ export function QuickFilters({
                 </option>
               ))}
             </NativeSelect>
+            {trackerAction}
           </div>
         </div>
       </div>
