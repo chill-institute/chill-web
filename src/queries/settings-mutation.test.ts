@@ -244,7 +244,7 @@ describe("settings mutation cache helpers", () => {
     expect(writeCachedSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("invalidates a failed current save without disturbing a newer staged update", async () => {
+  it("restores failed settings and invalidates without disturbing a newer staged update", async () => {
     const queryClient = createQueryClientHarness(settings(0n));
     const firstContext = await prepareSettingsSave({
       queryClient: queryClient.client,
@@ -253,6 +253,7 @@ describe("settings mutation cache helpers", () => {
 
     invalidateFailedSettingsSave({ context: firstContext, queryClient: queryClient.client });
 
+    expect(queryClient.data).toStrictEqual(settings(0n));
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: USER_SETTINGS_QUERY_KEY,
     });
@@ -265,6 +266,7 @@ describe("settings mutation cache helpers", () => {
 
     invalidateFailedSettingsSave({ context: firstContext, queryClient: queryClient.client });
 
+    expect(queryClient.data).toStrictEqual(settings(2n));
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
   });
 

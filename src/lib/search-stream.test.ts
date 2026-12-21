@@ -566,6 +566,22 @@ describe("search stream state machine", () => {
     expect(trackerById(state, "g")).toMatchObject({ status: "canceled" });
   });
 
+  it("reconciles tracker events and indexer stats with case-insensitive ids", () => {
+    const state = apply(start(), [
+      started(1, ["YTS"]),
+      tracker(2, "yts", SearchTrackerEventStatus.SUCCEEDED, { results: [result("a")] }),
+      done(3, 1n, [indexerStat("Yts", 1, 420)]),
+    ]);
+
+    expect(state.trackers).toHaveLength(1);
+    expect(trackerById(state, "YTS")).toMatchObject({
+      status: "succeeded",
+      count: 1,
+      elapsedMs: 420,
+      failed: false,
+    });
+  });
+
   it("cancels the active stream and ignores stale stream events", () => {
     let state = apply(start(), [
       started(1, ["yts", "slow"]),

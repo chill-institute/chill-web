@@ -1423,6 +1423,7 @@ test.describe("search page", () => {
       searchResultDisplayBehavior: SearchResultDisplayBehavior.ALL,
     });
     const savedSearches: Array<Record<string, unknown>> = [];
+    const heldSaves: Array<() => void> = [];
     let classicCalls = 0;
     let streamCalls = 0;
 
@@ -1452,6 +1453,9 @@ test.describe("search page", () => {
           ...body.settings,
           search: { ...search, searchRedesign: storedRedesign },
         };
+      }
+      if (typeof search?.searchRedesign === "boolean") {
+        await new Promise<void>((resolve) => heldSaves.push(resolve));
       }
       await route.fulfill({
         status: 200,
@@ -1512,12 +1516,17 @@ test.describe("search page", () => {
     await toggle.click();
     await expect.poll(() => savedSearches.map((search) => search.searchRedesign)).toEqual([true]);
     expect(savedSearches[0]).toHaveProperty("searchRedesign", true);
+    await expect.poll(() => heldSaves.length).toBe(1);
+    await page.waitForTimeout(150);
+    expect(streamCalls).toBe(0);
 
+    heldSaves.shift()?.();
+    await expect.poll(() => streamCalls).toBe(1);
     await panel.getByRole("button", { name: "Close settings" }).click();
     await expect(page.getByText("Streamed Result A")).toBeVisible();
     await expect(page.getByText("Streamed Result B")).toBeVisible();
     await expect(page.getByText("Classic Result")).toBeHidden();
-    expect(streamCalls).toBe(2);
+    expect(streamCalls).toBe(1);
 
     await page.getByRole("button", { name: "trackers" }).click();
     const trackerDialog = page.getByRole("dialog", { name: "Trackers" });

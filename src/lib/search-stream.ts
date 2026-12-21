@@ -8,7 +8,7 @@ import {
 } from "@chill-institute/contracts/chill/v4/api_pb";
 
 import { searchResultKey } from "./search";
-import type { TrackerLiveStatus, TrackerOutcome } from "./trackers";
+import { trackerIdKey, type TrackerLiveStatus, type TrackerOutcome } from "./trackers";
 import type { SearchResult } from "./types";
 
 export type SearchStreamPhase =
@@ -205,7 +205,8 @@ function applyIndexerStats(trackers: TrackerOutcome[], stats: readonly IndexerSt
   if (stats.length === 0) return trackers;
   let changed = false;
   const next = trackers.map((tracker) => {
-    const stat = stats.find((item) => item.id === tracker.id);
+    const key = trackerIdKey(tracker.id);
+    const stat = stats.find((item) => trackerIdKey(item.id) === key);
     if (!stat) return tracker;
     const elapsedMs = stat.elapsedMs > 0 ? stat.elapsedMs : tracker.elapsedMs;
     const failed =
@@ -264,7 +265,8 @@ function applyTrackerEventToState(
 ): SearchStreamState {
   const incoming = event.status === SearchTrackerEventStatus.LATE ? [] : event.results;
   const { results } = appendUniqueResults(state.results, incoming);
-  const existingIndex = state.trackers.findIndex((item) => item.id === event.trackerId);
+  const trackerKey = trackerIdKey(event.trackerId);
+  const existingIndex = state.trackers.findIndex((item) => trackerIdKey(item.id) === trackerKey);
   const existing = existingIndex >= 0 ? state.trackers[existingIndex] : newTracker(event.trackerId);
   const updated = applyTrackerEvent(existing, event);
   const trackers =
@@ -295,8 +297,12 @@ function applyEvent(state: SearchStreamState, event: SearchStreamEvent): SearchS
   const withSequence = { ...state, lastSequence: event.sequence };
   switch (event.event.case) {
     case "started": {
-      const existing = new Map(withSequence.trackers.map((tracker) => [tracker.id, tracker]));
-      const trackers = event.event.value.trackerIds.map((id) => existing.get(id) ?? newTracker(id));
+      const existing = new Map(
+        withSequence.trackers.map((tracker) => [trackerIdKey(tracker.id), tracker]),
+      );
+      const trackers = event.event.value.trackerIds.map(
+        (id) => existing.get(trackerIdKey(id)) ?? newTracker(id),
+      );
       return {
         ...withSequence,
         selectedTrackerIds: [...event.event.value.trackerIds],

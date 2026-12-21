@@ -36,7 +36,12 @@ import { useLastSearchTrackers, useSearchQueries } from "@/queries/search";
 import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
 import { useSearchStream } from "@/queries/search-stream";
 import { useSettingsQuery } from "@/queries/settings";
-import { USER_SETTINGS_MUTATION_KEY, type SettingsSaveContext } from "@/queries/settings-mutation";
+import {
+  settingsSaveWritesSearchRedesign,
+  USER_SETTINGS_MUTATION_KEY,
+  type SettingsSave,
+  type SettingsSaveContext,
+} from "@/queries/settings-mutation";
 import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
 
 const routeApi = getRouteApi("/search");
@@ -53,7 +58,22 @@ export function SearchPage() {
   const indexersQuery = useIndexersQuery();
   const lastSearch = useLastSearchTrackers();
   const searchReady = configQuery.status === "success" && !configQuery.isPlaceholderData;
-  const redesigned = searchReady && isSearchRedesignEnabled(configQuery.data);
+  const pendingSaveSearchRedesign = useMutationState({
+    filters: { mutationKey: USER_SETTINGS_MUTATION_KEY, status: "pending" },
+    select: (mutation) =>
+      settingsSaveWritesSearchRedesign(mutation.state.variables as SettingsSave | undefined)
+        ? {
+            searchRedesign:
+              (mutation.state.context as SettingsSaveContext | undefined)?.previousSettings?.search
+                ?.searchRedesign === true,
+          }
+        : null,
+  }).find((entry): entry is { searchRedesign: boolean } => entry !== null);
+  const redesigned =
+    searchReady &&
+    (pendingSaveSearchRedesign
+      ? pendingSaveSearchRedesign.searchRedesign
+      : isSearchRedesignEnabled(configQuery.data));
   const searchMode = redesigned ? "redesign" : "classic";
   const [trackerModalOpen, setTrackerModalOpen] = useState(false);
   const [confirmedDisabledIndexerIds, setConfirmedDisabledIndexerIds] = useState<string[] | null>(

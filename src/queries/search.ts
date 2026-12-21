@@ -11,7 +11,7 @@ import { useApi } from "@/auth/api-context";
 import { useAuth } from "@/auth/auth";
 import { isIgnorableAbortError } from "@/auth/errors";
 import { searchResultKey } from "@/lib/search";
-import type { TrackerOutcome } from "@/lib/trackers";
+import { trackerIdKey, type TrackerOutcome } from "@/lib/trackers";
 import type { SearchResult, UserIndexer } from "@/lib/types";
 import { SEARCH_QUERY_KEY } from "@/queries/keys";
 
@@ -42,8 +42,10 @@ function useSearchQueries(
       const resolvedCount = queries.length - pendingCount;
       const trackers = queries.map<TrackerOutcome>((q, index) => {
         const indexer = enabledIndexers[index];
+        const indexerKey = trackerIdKey(indexer.id);
         const stat =
-          q.data?.indexerStats.find((item) => item.id === indexer.id) ?? q.data?.indexerStats[0];
+          q.data?.indexerStats.find((item) => trackerIdKey(item.id) === indexerKey) ??
+          q.data?.indexerStats[0];
         const pending = q.isLoading;
         return {
           id: indexer.id,

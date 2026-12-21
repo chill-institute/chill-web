@@ -53,6 +53,10 @@ function isMarkedSettingsWrite(save: SettingsSave): save is MarkedSettingsWrite 
   return typeof save === "object" && "markedUpdate" in save;
 }
 
+export function settingsSaveWritesSearchRedesign(save: SettingsSave | undefined) {
+  return save !== undefined && writeIncludesField(save, "searchRedesign");
+}
+
 function updateOf(save: SettingsSave) {
   return isMarkedSettingsWrite(save) ? save.markedUpdate : save;
 }
@@ -229,9 +233,11 @@ export function invalidateFailedSettingsSave({
 }: Pick<SettingsCacheOptions, "queryClient"> & {
   context: SettingsSaveContext | undefined;
 }) {
-  if (settingsSaveIsCurrent({ context, queryClient })) {
-    void queryClient.invalidateQueries({ queryKey: USER_SETTINGS_QUERY_KEY });
+  if (!settingsSaveIsCurrent({ context, queryClient })) return;
+  if (context?.previousSettings) {
+    queryClient.setQueryData(USER_SETTINGS_QUERY_KEY, context.previousSettings);
   }
+  void queryClient.invalidateQueries({ queryKey: USER_SETTINGS_QUERY_KEY });
 }
 
 export function userSettingsMutationOptions({
