@@ -4,7 +4,7 @@ import type { SearchStreamFailureInfo } from "@/lib/search-stream";
 import { Alert, AlertDescription, AlertTitle } from "@/ui/components/ui/alert";
 import { Button } from "@/ui/components/ui/button";
 
-function SearchStreamError({
+function SearchError({
   error,
   onRetry,
   className,
@@ -30,4 +30,4 @@ function SearchStreamError({
   );
 }
 
-export { SearchStreamError };
+export { SearchError };

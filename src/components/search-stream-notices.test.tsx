@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SearchStreamError } from "./search-stream-notices";
+import { SearchError } from "./search-stream-notices";
 
 describe("search stream notices", () => {
   it("renders the stream error message and retries only when retryable", () => {
     const retryable = renderToStaticMarkup(
-      <SearchStreamError
+      <SearchError
         error={{ code: "internal", message: "Search failed halfway.", retryable: true }}
         onRetry={() => {}}
       />,
@@ -16,7 +16,7 @@ describe("search stream notices", () => {
     expect(retryable).toContain("try again");
 
     const final = renderToStaticMarkup(
-      <SearchStreamError
+      <SearchError
         error={{ code: "invalid", message: "Search could not continue.", retryable: false }}
         onRetry={() => {}}
       />,

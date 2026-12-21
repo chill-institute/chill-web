@@ -1,13 +1,11 @@
-import { useMemo } from "react";
 import { Link, getRouteApi, useRouter, useLocation } from "@tanstack/react-router";
-import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { match } from "ts-pattern";
 
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
-import { SearchStreamError } from "@/components/search-stream-notices";
+import { SearchError } from "@/components/search-stream-notices";
 import { recoveryTriggerId, settingsMask } from "@/components/shell-settings-menu";
 import { Button } from "@/ui/components/ui/button";
 import { QuickFilters } from "@/components/quick-filters";
@@ -16,179 +14,31 @@ import { SearchResults } from "@/components/search-results";
 import { SearchShell } from "@/components/search-shell";
 import { useAuth } from "@/auth/auth";
 import { EmptyState } from "@/ui/components/empty-state";
-import { getSearchUpdateToast, useFastestMode } from "@/hooks/use-fastest-mode";
 import { useGroupReleases } from "@/hooks/use-group-releases";
-import { useSearchFilters } from "@/hooks/use-search-filters";
-import { defaultSortDirection, formatSearchResults, normalizeQuery } from "@/lib/search";
-import { selectSearchMode } from "@/lib/search-mode";
-import { trackerIdKey } from "@/lib/trackers";
-import {
-  SearchResultDisplayBehavior,
-  SortDirection,
-  toChillSettings,
-  type ChillSettings,
-} from "@/lib/types";
-import { combineQueries } from "@/queries/combine";
-import { useIndexersQuery } from "@/queries/indexers";
-import { LiveTrackers, useSearchQueries } from "@/queries/search";
-import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
-import { useSearchStream } from "@/queries/search-stream";
-import { useSettingsQuery } from "@/queries/settings";
-import {
-  settingsSaveWritesSearchRedesign,
-  USER_SETTINGS_MUTATION_KEY,
-  type SettingsSave,
-  type SettingsSaveContext,
-} from "@/queries/settings-mutation";
-import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
+import { SortDirection, type ChillSettings } from "@/lib/types";
+import { useSearch } from "@/hooks/use-search";
+import { LiveTrackers } from "@/queries/search";
+import { defaultSortDirection, normalizeQuery } from "@/lib/search";
 
 const routeApi = getRouteApi("/search");
 
 export function SearchPage() {
-  const queryClient = useQueryClient();
   const router = useRouter();
   const settingsOpen = useLocation({ select: (location) => !!location.state.settings });
   const searchParams = routeApi.useSearch();
   const auth = useAuth();
   const submittedQuery = normalizeQuery(searchParams.q ?? "");
 
-  const configQuery = useSettingsQuery();
-  const indexersQuery = useIndexersQuery();
-  const searchReady = configQuery.status === "success" && !configQuery.isPlaceholderData;
-  const pendingSaveSearchRedesign = useMutationState({
-    filters: { mutationKey: USER_SETTINGS_MUTATION_KEY, status: "pending" },
-    select: (mutation) =>
-      settingsSaveWritesSearchRedesign(mutation.state.variables as SettingsSave | undefined)
-        ? {
-            searchRedesign:
-              (mutation.state.context as SettingsSaveContext | undefined)?.previousSettings?.search
-                ?.searchRedesign === true,
-          }
-        : null,
-  }).find((entry): entry is { searchRedesign: boolean } => entry !== null);
-  const searchMode = selectSearchMode(
-    searchReady ? { search: pendingSaveSearchRedesign ?? configQuery.data.search } : undefined,
-  );
-  const pendingSaveDisabledIndexerIds = useMutationState({
-    filters: { mutationKey: USER_SETTINGS_MUTATION_KEY, status: "pending" },
-    select: (mutation) =>
-      (mutation.state.context as SettingsSaveContext | undefined)?.previousSettings?.search
-        ?.disabledIndexerIds,
-  });
+  const search = useSearch(submittedQuery);
   const {
     filters,
-    settings: appSettings,
     save: saveConfigMutation,
     setResolution,
     setCodec,
     setSort: setLocalSort,
     clearFilters,
-  } = useSearchFilters(configQuery, submittedQuery);
+  } = search.controls;
   const [groupReleases, setGroupReleases] = useGroupReleases();
-
-  const enabledIndexers = useMemo(() => {
-    const disabled = new Set((appSettings?.disabledIndexerIds ?? []).map(trackerIdKey));
-    return (indexersQuery.data ?? []).filter(
-      (indexer) => indexer.enabled && !disabled.has(trackerIdKey(indexer.id)),
-    );
-  }, [indexersQuery.data, appSettings?.disabledIndexerIds]);
-  const pendingDisabledIndexerIds = pendingSaveDisabledIndexerIds.find(
-    (ids): ids is string[] => ids !== undefined,
-  );
-  const confirmedDisabledList = pendingDisabledIndexerIds ?? appSettings?.disabledIndexerIds;
-  const streamEnabledIndexers = useMemo(() => {
-    const disabled = new Set((confirmedDisabledList ?? []).map(trackerIdKey));
-    return (indexersQuery.data ?? []).filter(
-      (indexer) => indexer.enabled && !disabled.has(trackerIdKey(indexer.id)),
-    );
-  }, [indexersQuery.data, confirmedDisabledList]);
-  const searchGeneration = useSearchGeneration();
-  const searchSourceKey = useMemo(
-    () => JSON.stringify([searchGeneration, enabledIndexers.map((indexer) => indexer.id).sort()]),
-    [searchGeneration, enabledIndexers],
-  );
-
-  const streamSearch = useSearchStream({
-    query: submittedQuery,
-    enabledIndexers: streamEnabledIndexers,
-    generation: searchGeneration,
-    mode: searchMode,
-  });
-  const usingStream = searchMode === "redesign" && !streamSearch.fallbackToClassic;
-  const classicSearchState = useSearchQueries(
-    submittedQuery,
-    enabledIndexers,
-    searchGeneration,
-    searchReady && !usingStream,
-  );
-  const searchState = usingStream ? streamSearch : classicSearchState;
-  const streamActive =
-    usingStream &&
-    searchReady &&
-    submittedQuery.length > 0 &&
-    enabledIndexers.length > 0 &&
-    streamEnabledIndexers.length > 0;
-  const streamError = streamActive ? streamSearch.error : null;
-  const behavior = appSettings?.searchResultDisplayBehavior;
-  const isFastestMode = !usingStream && behavior === SearchResultDisplayBehavior.FASTEST;
-  const fastestMode = useFastestMode(
-    isFastestMode,
-    submittedQuery,
-    classicSearchState,
-    searchSourceKey,
-  );
-  const displayedResults = isFastestMode ? fastestMode.results : searchState.results;
-
-  const formattedResults = useMemo(
-    () =>
-      formatSearchResults(
-        displayedResults,
-        filters.resolution,
-        filters.codec,
-        filters.other,
-        filters.sortBy,
-        filters.sortDirection,
-      ),
-    [
-      displayedResults,
-      filters.resolution,
-      filters.codec,
-      filters.other,
-      filters.sortBy,
-      filters.sortDirection,
-    ],
-  );
-
-  const { hiddenCount, reveal } = streamSearch;
-  const { dispatch, toast } = fastestMode;
-  const update =
-    streamActive && hiddenCount > 0 ? getSearchUpdateToast(submittedQuery, hiddenCount) : toast;
-  const { id, kind, message, action } = update ?? {};
-  const label = action?.label;
-  const query = action?.intent.query;
-  const updateToast = useMemo(() => {
-    if (!id || !kind || !message || !label || !query) return null;
-    return {
-      action: { label, onClick: streamActive ? reveal : () => dispatch({ query, tag: "showAll" }) },
-      id,
-      kind,
-      message,
-      position: "bottom-center" as const,
-    };
-  }, [dispatch, id, kind, label, message, query, reveal, streamActive]);
-  useSonnerToastDescriptor(updateToast);
-
-  const renderPhase = (() => {
-    if (!submittedQuery) return "idle";
-    if (!searchReady) return "loading";
-    if (!enabledIndexers.length) return "no-trackers";
-    if (isFastestMode ? fastestMode.state.tag === "loading" : searchState.hasPending)
-      return "loading";
-    if (formattedResults.length) return "results";
-    if (displayedResults.length) return "filter-empty";
-    if (searchState.failedCount > 0) return "failed";
-    return "empty";
-  })();
 
   function setSort(nextSortBy: ChillSettings["sortBy"]) {
     const nextDirection =
@@ -204,34 +54,26 @@ export function SearchPage() {
     return <SignInRedirect />;
   }
 
-  const combined = combineQueries(configQuery, indexersQuery);
+  const combined = search.setup;
 
   const content = match(combined)
     .with({ status: "pending" }, () => (submittedQuery.length > 0 ? <SearchLoading /> : null))
     .with({ status: "error" }, (q) => (
       <div className="mx-auto w-full max-w-2xl">
-        <UserErrorAlert
-          error={q.error}
-          pending={configQuery.isRefetching || indexersQuery.isRefetching}
-          onRetry={() => {
-            if (configQuery.isError) void configQuery.refetch();
-            if (indexersQuery.isError) void indexersQuery.refetch();
-          }}
-        />
+        <UserErrorAlert error={q.error} pending={search.refreshing} onRetry={search.retry} />
       </div>
     ))
-    .with({ status: "success" }, ({ data: [config, indexers] }) => {
-      const effective = toChillSettings(config);
-      const renderContent = match(renderPhase)
+    .with({ status: "success" }, ({ hasTrackers, titleBehavior }) => {
+      const renderContent = match(search.status)
         .with("idle", () => null)
         .with("loading", () => <SearchLoading />)
         .with("no-trackers", () => (
           <EmptyState
             icon="📡"
-            title={indexers.length ? "no trackers enabled." : "no trackers available."}
-            description={indexers.length ? "Pick a tracker so we know where to look." : undefined}
+            title={hasTrackers ? "no trackers enabled." : "no trackers available."}
+            description={hasTrackers ? "Pick a tracker so we know where to look." : undefined}
             action={
-              indexers.length ? (
+              hasTrackers ? (
                 <Button
                   id={recoveryTriggerId}
                   size="sm"
@@ -247,11 +89,7 @@ export function SearchPage() {
                   tracker settings
                 </Button>
               ) : (
-                <Button
-                  size="sm"
-                  disabled={indexersQuery.isFetching}
-                  onClick={() => void indexersQuery.refetch()}
-                >
+                <Button size="sm" disabled={search.refreshing} onClick={search.retry}>
                   try again
                 </Button>
               )
@@ -259,7 +97,7 @@ export function SearchPage() {
           />
         ))
         .with("failed", () => {
-          const error = searchState.firstError;
+          const error = search.firstError;
           if (
             error instanceof ConnectError &&
             error.code === Code.InvalidArgument &&
@@ -268,19 +106,18 @@ export function SearchPage() {
           ) {
             return <UserErrorAlert className="mx-auto w-full max-w-2xl" error={error} />;
           }
-          const message =
-            searchState.failedCount < searchState.totalCount
-              ? "No matches found. Some sources were unavailable."
-              : isBackendUnavailableError(error) || isRateLimitedError(error)
-                ? localizeError(error).message.toLowerCase()
-                : "Search is temporarily unavailable.";
+          const message = search.someAvailable
+            ? "No matches found. Some sources were unavailable."
+            : isBackendUnavailableError(error) || isRateLimitedError(error)
+              ? localizeError(error).message.toLowerCase()
+              : "Search is temporarily unavailable.";
           return (
             <EmptyState
               icon="📡"
-              title={streamError?.message ?? message}
+              title={search.error?.message ?? message}
               action={
-                streamError && !streamError.retryable ? undefined : (
-                  <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
+                search.error && !search.error.retryable ? undefined : (
+                  <Button size="sm" onClick={search.retry}>
                     try again
                   </Button>
                 )
@@ -324,14 +161,12 @@ export function SearchPage() {
           <EmptyState
             icon="🤨"
             title={
-              displayedResults.length === 1
-                ? "We found one release."
-                : `We found ${displayedResults.length} releases.`
+              search.count === 1 ? "We found one release." : `We found ${search.count} releases.`
             }
             description={
-              displayedResults.length === 1
+              search.count === 1
                 ? "Your filters ruled it out."
-                : displayedResults.length === 2
+                : search.count === 2
                   ? "Your filters ruled out both."
                   : "Your filters ruled them all out."
             }
@@ -344,10 +179,10 @@ export function SearchPage() {
         ))
         .with("results", () => (
           <SearchResults
-            results={formattedResults}
+            results={search.results}
             sortBy={filters.sortBy}
             sortDirection={filters.sortDirection}
-            titleBehavior={effective.searchResultTitleBehavior}
+            titleBehavior={titleBehavior}
             groupReleases={groupReleases}
             onSort={setSort}
           />
@@ -356,10 +191,10 @@ export function SearchPage() {
 
       return (
         <>
-          {streamActive && streamError && displayedResults.length > 0 ? (
-            <SearchStreamError
-              error={streamError}
-              onRetry={() => startSearchGeneration(queryClient)}
+          {search.error && search.count > 0 ? (
+            <SearchError
+              error={search.error}
+              onRetry={search.retry}
               className="mx-auto w-full max-w-7xl"
             />
           ) : null}
@@ -376,7 +211,7 @@ export function SearchPage() {
     .exhaustive();
 
   return (
-    <LiveTrackers value={streamActive ? streamSearch.trackers : undefined}>
+    <LiveTrackers value={search.trackers}>
       <SearchShell contentWidth="wide">
         <section
           data-page="search"
