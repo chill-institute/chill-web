@@ -1,9 +1,13 @@
 import { ClipboardCheck, ClipboardX, Copy, RefreshCw, TriangleAlert } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 
+import { isRouteReloadPending } from "@/lib/runtime-errors";
+
+import { FullscreenCenter } from "./fullscreen-center";
 import { StatusPanel } from "./status-panel";
 import { Button } from "./ui/button";
 import { Field, FieldLabel } from "./ui/field";
+import { Spinner } from "./ui/spinner";
 import { Textarea } from "./ui/textarea";
 import { buildErrorReport, formatErrorReport } from "../lib/error-report";
 import { useMountEffect } from "../hooks/use-effects";
@@ -27,12 +31,19 @@ function getClientReportContext(release?: string) {
   };
 }
 
-function AppErrorFallback({
-  error,
-  componentStack,
-  release,
-  sentryEventId,
-}: AppErrorFallbackProps) {
+function AppErrorFallback(props: AppErrorFallbackProps) {
+  if (isRouteReloadPending(props.error)) {
+    return (
+      <FullscreenCenter>
+        <Spinner className="mx-auto" />
+      </FullscreenCenter>
+    );
+  }
+
+  return <CrashReport {...props} />;
+}
+
+function CrashReport({ error, componentStack, release, sentryEventId }: AppErrorFallbackProps) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [notes, setNotes] = useState("");
   const notesId = useId();

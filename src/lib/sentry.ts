@@ -9,7 +9,11 @@ import { isRateLimitedError } from "@/auth/errors";
 
 import { APP_NAME } from "./app-info";
 import { browserModuleLoadEnvironment, moduleLoadDiagnosticTags } from "./module-load-diagnostics";
-import { isPreloadRecoveryPending, moduleLoadRecoveryTags } from "./runtime-errors";
+import {
+  isPreloadRecoveryPending,
+  isRouteReloadPending,
+  moduleLoadRecoveryTags,
+} from "./runtime-errors";
 
 const sentryEventIds = new WeakMap<object, string>();
 const disabledDefaultIntegrationNames = new Set(["Breadcrumbs", "BrowserSession", "Console"]);
@@ -243,8 +247,8 @@ function sanitizeSentryEvent(
   };
 }
 
-function shouldCaptureRuntimeError() {
-  return !isPreloadRecoveryPending();
+function shouldCaptureRuntimeError(error?: unknown) {
+  return !isPreloadRecoveryPending() && !isRouteReloadPending(error);
 }
 
 function createSentryReactErrorHandler() {
@@ -253,7 +257,7 @@ function createSentryReactErrorHandler() {
   }
 
   return (error: unknown, info: ErrorInfo) => {
-    if (!shouldCaptureRuntimeError()) return;
+    if (!shouldCaptureRuntimeError(error)) return;
 
     const eventId = Sentry.withScope((scope) => {
       scope.setTags(moduleLoadRecoveryTags(error));
@@ -276,7 +280,7 @@ function captureAppException(
     routePath?: string;
   } = {},
 ) {
-  if (!shouldCaptureRuntimeError()) return undefined;
+  if (!shouldCaptureRuntimeError(error)) return undefined;
 
   const existing = getSentryEventId(error);
   if (existing) return existing;
