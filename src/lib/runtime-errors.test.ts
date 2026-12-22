@@ -4,8 +4,10 @@ import {
   handleVitePreloadError,
   isAbortLikeError,
   isPreloadRecoveryPending,
+  isRouteReloadPending,
   moduleLoadRecoveryTags,
   resetPreloadRecoveryFallbackAfterSuccessfulRouteResolution,
+  setupRuntimeErrorHandlers,
 } from "./runtime-errors";
 
 describe("isAbortLikeError", () => {
@@ -128,6 +130,60 @@ describe("preload recovery without session storage", () => {
       "",
       new URL("https://chill.institute/search?q=matrix"),
     );
+  });
+});
+
+describe("isRouteReloadPending", () => {
+  const message = "Importing a module script failed.";
+  const reloadKey = `tanstack_router_reload:${message}`;
+
+  function startDocument(storage: Record<string, string>) {
+    vi.stubGlobal("window", { addEventListener: vi.fn(), sessionStorage: storage });
+    setupRuntimeErrorHandlers();
+  }
+
+  afterEach(() => {
+    startDocument({});
+    vi.unstubAllGlobals();
+  });
+
+  it("covers only the document that requested the reload", () => {
+    const storage: Record<string, string> = {};
+    startDocument(storage);
+    expect(isRouteReloadPending(new TypeError(message))).toBe(false);
+
+    storage[reloadKey] = "1";
+    expect(isRouteReloadPending(new TypeError(message))).toBe(true);
+
+    startDocument(storage);
+    expect(isRouteReloadPending(new TypeError(message))).toBe(false);
+  });
+
+  it("ignores unrelated errors while a reload is pending", () => {
+    const storage: Record<string, string> = {};
+    startDocument(storage);
+    storage[reloadKey] = "1";
+
+    expect(isRouteReloadPending(new Error("provider unavailable"))).toBe(false);
+    expect(
+      isRouteReloadPending(
+        new TypeError(
+          "Failed to fetch dynamically imported module: https://chill.institute/assets/a.js",
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it("reports failures when session storage is blocked", () => {
+    vi.stubGlobal("window", {
+      addEventListener: vi.fn(),
+      get sessionStorage() {
+        throw new Error("storage blocked");
+      },
+    });
+    setupRuntimeErrorHandlers();
+
+    expect(isRouteReloadPending(new TypeError(message))).toBe(false);
   });
 });
 

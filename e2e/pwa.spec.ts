@@ -190,6 +190,46 @@ test.describe("route chunk recovery", () => {
     await expectPreloadErrorMessages(authenticatedPage, browserName);
   });
 
+  test("keeps the crash screen hidden while a missing route chunk reloads the page", async ({
+    authenticatedPage,
+    mockRpc,
+    sentryEnvelopes,
+  }) => {
+    const crashScreens: string[] = [];
+    let documentRequests = 0;
+
+    authenticatedPage.on("console", (message) => {
+      if (message.text() === "crash screen shown") crashScreens.push(authenticatedPage.url());
+    });
+    await authenticatedPage.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.querySelector("h1")?.textContent === "Something went wrong.") {
+          console.log("crash screen shown");
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await authenticatedPage.route(/\/search\?q=stale\+chunk$/, async (route) => {
+      documentRequests += 1;
+      if (documentRequests === 2) await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    await authenticatedPage.route(/\/assets\/search-[^/?]+\.js(?:\?.*)?$/, async (route) => {
+      if (documentRequests === 1) {
+        await route.fulfill({ status: 404, contentType: "text/plain", body: "Not found\n" });
+        return;
+      }
+      await route.continue();
+    });
+    await mockRpc(methods);
+
+    await authenticatedPage.goto("/search?q=stale+chunk");
+
+    await expect.poll(() => documentRequests).toBe(2);
+    await expect(authenticatedPage.locator('[data-page="search"]')).toBeVisible();
+    expect(crashScreens).toEqual([]);
+    expect(sentryEnvelopes).toEqual([]);
+  });
+
   test("recovers once without reporting a page error when session storage is unavailable", async ({
     authenticatedPage,
     mockRpc,

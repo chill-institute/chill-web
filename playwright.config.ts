@@ -33,7 +33,7 @@ export default defineConfig({
     },
     {
       name: "webkit-route-recovery",
-      grep: /surfaces a persistent route chunk failure/,
+      grep: /surfaces a persistent route chunk failure|keeps the crash screen hidden while/,
       use: { browserName: "webkit" },
     },
   ],

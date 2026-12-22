@@ -7,6 +7,7 @@ const moduleLoadErrorPrefixes = [
   "Importing a module script failed",
 ] as const;
 let preloadRecoveryPending = false;
+let reloadKeysAtStartup: ReadonlySet<string> = new Set();
 
 type PreloadRecoveryEvent = Pick<Event, "preventDefault">;
 
@@ -32,9 +33,14 @@ function isAbortLikeError(error: unknown) {
   return false;
 }
 
-function moduleLoadRecoveryTags(error: unknown) {
+function isModuleLoadError(error: unknown) {
   const message = errorMessage(error);
-  if (!moduleLoadErrorPrefixes.some((prefix) => message.startsWith(prefix))) return {};
+  return moduleLoadErrorPrefixes.some((prefix) => message.startsWith(prefix));
+}
+
+function moduleLoadRecoveryTags(error: unknown) {
+  if (!isModuleLoadError(error)) return {};
+  const message = errorMessage(error);
 
   let strategy = "tanstack_session";
   let attempted = "unknown";
@@ -86,6 +92,22 @@ function handleVitePreloadError(event?: PreloadRecoveryEvent) {
   return true;
 }
 
+function readReloadKeys(): ReadonlySet<string> {
+  try {
+    return new Set(
+      Object.keys(window.sessionStorage).filter((key) => key.startsWith(tanstackReloadKeyPrefix)),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function isRouteReloadPending(error: unknown) {
+  if (!isModuleLoadError(error)) return false;
+  const key = `${tanstackReloadKeyPrefix}${errorMessage(error)}`;
+  return !reloadKeysAtStartup.has(key) && readReloadKeys().has(key);
+}
+
 function isPreloadRecoveryPending() {
   return preloadRecoveryPending;
 }
@@ -105,6 +127,7 @@ function resetPreloadRecoveryFallbackAfterSuccessfulRouteResolution(
 }
 
 function setupRuntimeErrorHandlers() {
+  reloadKeysAtStartup = readReloadKeys();
   window.addEventListener("vite:preloadError", handleVitePreloadError);
 }
 
@@ -112,6 +135,7 @@ export {
   handleVitePreloadError,
   isAbortLikeError,
   isPreloadRecoveryPending,
+  isRouteReloadPending,
   moduleLoadRecoveryTags,
   resetPreloadRecoveryFallbackAfterSuccessfulRouteResolution,
   setupRuntimeErrorHandlers,
