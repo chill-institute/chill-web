@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { clearField, create } from "@bufbuild/protobuf";
 import {
   SEARCH_SETTINGS_FALLBACKS,
   withSearchSettingsDefaults,
@@ -94,6 +94,7 @@ const defaultUserSettings: ChillSettingsDefaults = {
   rememberQuickFilters: false,
   resolutionFilters: [],
   smartSearch: false,
+  searchRedesign: false,
   searchResultDisplayBehavior: SEARCH_SETTINGS_FALLBACKS.searchResultDisplayBehavior,
   searchResultTitleBehavior: SEARCH_SETTINGS_FALLBACKS.searchResultTitleBehavior,
   sortBy: SEARCH_SETTINGS_FALLBACKS.sortBy,
@@ -128,6 +129,7 @@ export function applyChillSettingsPatch(
       rememberQuickFilters: normalized.search?.rememberQuickFilters ?? false,
       resolutionFilters: normalized.search?.resolutionFilters ?? [],
       smartSearch: normalized.search?.smartSearch ?? false,
+      searchRedesign: normalized.search?.searchRedesign ?? false,
       searchResultDisplayBehavior:
         normalized.search?.searchResultDisplayBehavior ??
         SEARCH_SETTINGS_FALLBACKS.searchResultDisplayBehavior,
@@ -151,11 +153,17 @@ export function resetChillSettings(
   settings: UserSettings,
   preferences: ChillSettingsDefaults = defaultUserSettings,
 ): UserSettings {
+  const search = create(SearchSettingsSchema, {
+    ...preferences,
+    disabledIndexerIds: settings.search?.disabledIndexerIds ?? [],
+  });
+  if (settings.search?.searchRedesign === undefined) {
+    clearField(search, SearchSettingsSchema.field.searchRedesign);
+  } else {
+    search.searchRedesign = settings.search.searchRedesign;
+  }
   return create(UserSettingsSchema, {
     ...settings,
-    search: create(SearchSettingsSchema, {
-      ...preferences,
-      disabledIndexerIds: settings.search?.disabledIndexerIds ?? [],
-    }),
+    search,
   });
 }

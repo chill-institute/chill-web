@@ -128,28 +128,24 @@ export function getFastestToast<T>(state: FastestState<T>): FastestToast | null 
   const hiddenCount = state.availableCount - state.results.length;
   if (hiddenCount <= 0) return null;
 
-  if (state.pendingCount === 0) {
-    return {
-      action: {
-        intent: { query: state.query, tag: "showAll" },
-        label: "Update",
-      },
-      id: "fastest-mode-search",
-      kind: "default",
-      message: `Found ${hiddenCount} more ${hiddenCount === 1 ? "result" : "results"}`,
-    };
-  }
+  return getSearchUpdateToast(state.query, hiddenCount, state.pendingCount);
+}
 
+export function getSearchUpdateToast(
+  query: string,
+  hiddenCount: number,
+  pendingCount = 0,
+): FastestToast {
   return {
     action: {
-      intent: { query: state.query, tag: "showAll" },
+      intent: { query, tag: "showAll" },
       label: "Update",
     },
     id: "fastest-mode-search",
-    kind: "loading",
-    message: `Fetching more from ${state.pendingCount} indexer${
-      state.pendingCount === 1 ? "" : "s"
-    }`,
+    kind: pendingCount ? "loading" : "default",
+    message: pendingCount
+      ? `Fetching more from ${pendingCount} indexer${pendingCount === 1 ? "" : "s"}`
+      : `Found ${hiddenCount} more ${hiddenCount === 1 ? "result" : "results"}`,
   };
 }
 

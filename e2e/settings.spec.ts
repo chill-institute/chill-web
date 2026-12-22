@@ -1032,8 +1032,8 @@ test.describe("settings", () => {
     await expect(
       panel.locator('img[src="https://api.example.test/assets/trackers/yts.png"]'),
     ).toBeVisible();
-    await expect(panel.getByRole("img", { name: "Degraded" })).toBeVisible();
-    await expect(panel.getByRole("img", { name: "Down" })).toBeVisible();
+    await expect(panel.getByText("degraded", { exact: true })).toBeVisible();
+    await expect(panel.getByText("down", { exact: true })).toBeVisible();
     await expect(panel.getByText("Movies · TV")).toBeVisible();
   });
 

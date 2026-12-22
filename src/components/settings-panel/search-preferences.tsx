@@ -66,7 +66,13 @@ const toggles = [
   ["filterNastyResults", "Try to filter out nasty stuff"],
   ["filterResultsWithNoSeeders", "Hide results with no seeders"],
   ["smartSearch", "Smart search (beta)"],
+  ["searchRedesign", "Search redesign (beta)"],
 ] as const;
+
+const toggleDescriptions: Partial<Record<(typeof toggles)[number][0], string>> = {
+  rememberQuickFilters: "Use the filters you choose in results for future searches.",
+  searchRedesign: "Stream results as trackers respond and show live tracker status.",
+};
 
 function SearchPreferences({
   effective,
@@ -131,6 +137,12 @@ function SearchPreferences({
         </label>
         {toggles.map(([key, label]) => {
           const id = `settings-toggle-${key}`;
+          const description = toggleDescriptions[key];
+          const descriptionId = description
+            ? key === "rememberQuickFilters"
+              ? "filter-scope"
+              : `${id}-description`
+            : undefined;
           return (
             <label
               key={key}
@@ -139,16 +151,16 @@ function SearchPreferences({
             >
               <span>
                 {label}
-                {key === "rememberQuickFilters" && (
-                  <span id="filter-scope" className="text-fg-3 block">
-                    Use the filters you choose in results for future searches.
+                {description && (
+                  <span id={descriptionId} className="text-fg-3 block">
+                    {description}
                   </span>
                 )}
               </span>
               <Switch
                 id={id}
                 aria-label={label}
-                aria-describedby={key === "rememberQuickFilters" ? "filter-scope" : undefined}
+                aria-describedby={descriptionId}
                 disabled={disabled}
                 checked={effective[key] === true}
                 onCheckedChange={(checked) => persistPatch({ [key]: checked })}
@@ -156,28 +168,30 @@ function SearchPreferences({
             </label>
           );
         })}
-        <label className={row}>
-          <span>Show results</span>
-          <NativeSelect
-            size="xs"
-            disabled={disabled}
-            aria-label="Search result display behavior"
-            name="search-result-display-behavior"
-            value={String(effective.searchResultDisplayBehavior)}
-            onChange={(event) => {
-              const next = searchResultDisplayBehaviors.find(
-                (behavior) => String(behavior) === event.target.value,
-              );
-              if (next !== undefined) persistPatch({ searchResultDisplayBehavior: next });
-            }}
-          >
-            {searchResultDisplayBehaviors.map((behavior) => (
-              <option key={behavior} value={String(behavior)}>
-                {searchResultDisplayBehaviorLabels[behavior]}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+        {!effective.searchRedesign && (
+          <label className={row}>
+            <span>Show results</span>
+            <NativeSelect
+              size="xs"
+              disabled={disabled}
+              aria-label="Search result display behavior"
+              name="search-result-display-behavior"
+              value={String(effective.searchResultDisplayBehavior)}
+              onChange={(event) => {
+                const next = searchResultDisplayBehaviors.find(
+                  (behavior) => String(behavior) === event.target.value,
+                );
+                if (next !== undefined) persistPatch({ searchResultDisplayBehavior: next });
+              }}
+            >
+              {searchResultDisplayBehaviors.map((behavior) => (
+                <option key={behavior} value={String(behavior)}>
+                  {searchResultDisplayBehaviorLabels[behavior]}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        )}
         <label className={row}>
           <span>Result titles</span>
           <NativeSelect

@@ -1,12 +1,11 @@
-import { useMemo } from "react";
 import { Link, getRouteApi, useRouter, useLocation } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { match } from "ts-pattern";
 
 import { SignInRedirect } from "@/auth/components/sign-in-redirect";
 import { UserErrorAlert } from "@/auth/components/user-error-alert";
 import { isBackendUnavailableError, isRateLimitedError, localizeError } from "@/auth/errors";
+import { SearchError } from "@/components/search-stream-notices";
 import { recoveryTriggerId, settingsMask } from "@/components/shell-settings-menu";
 import { Button } from "@/ui/components/ui/button";
 import { QuickFilters } from "@/components/quick-filters";
@@ -15,131 +14,31 @@ import { SearchResults } from "@/components/search-results";
 import { SearchShell } from "@/components/search-shell";
 import { useAuth } from "@/auth/auth";
 import { EmptyState } from "@/ui/components/empty-state";
-import { useFastestMode } from "@/hooks/use-fastest-mode";
 import { useGroupReleases } from "@/hooks/use-group-releases";
-import { useSearchFilters } from "@/hooks/use-search-filters";
-import { defaultSortDirection, formatSearchResults, normalizeQuery } from "@/lib/search";
-import {
-  SearchResultDisplayBehavior,
-  SortDirection,
-  toChillSettings,
-  type ChillSettings,
-} from "@/lib/types";
-import { combineQueries } from "@/queries/combine";
-import { useIndexersQuery } from "@/queries/indexers";
-import { useSearchQueries } from "@/queries/search";
-import { startSearchGeneration, useSearchGeneration } from "@/queries/search-generation";
-import { useSettingsQuery } from "@/queries/settings";
-import { useSonnerToastDescriptor } from "@/ui/hooks/use-sonner-toast";
+import { SortDirection, type ChillSettings } from "@/lib/types";
+import { useSearch } from "@/hooks/use-search";
+import { LiveTrackers } from "@/queries/search";
+import { defaultSortDirection, normalizeQuery } from "@/lib/search";
 
 const routeApi = getRouteApi("/search");
 
 export function SearchPage() {
-  const queryClient = useQueryClient();
   const router = useRouter();
   const settingsOpen = useLocation({ select: (location) => !!location.state.settings });
   const searchParams = routeApi.useSearch();
   const auth = useAuth();
   const submittedQuery = normalizeQuery(searchParams.q ?? "");
 
-  const configQuery = useSettingsQuery();
-  const indexersQuery = useIndexersQuery();
+  const search = useSearch(submittedQuery);
   const {
     filters,
-    settings: appSettings,
     save: saveConfigMutation,
     setResolution,
     setCodec,
     setSort: setLocalSort,
     clearFilters,
-  } = useSearchFilters(configQuery, submittedQuery);
+  } = search.controls;
   const [groupReleases, setGroupReleases] = useGroupReleases();
-
-  const enabledIndexers = useMemo(() => {
-    const disabled = new Set(appSettings?.disabledIndexerIds ?? []);
-    return (indexersQuery.data ?? []).filter(
-      (indexer) => indexer.enabled && !disabled.has(indexer.id),
-    );
-  }, [indexersQuery.data, appSettings?.disabledIndexerIds]);
-  const searchGeneration = useSearchGeneration();
-  const searchSourceKey = useMemo(
-    () => JSON.stringify([searchGeneration, enabledIndexers.map((indexer) => indexer.id).sort()]),
-    [searchGeneration, enabledIndexers],
-  );
-
-  const searchState = useSearchQueries(submittedQuery, enabledIndexers, searchGeneration);
-  const behavior = appSettings?.searchResultDisplayBehavior;
-  const isFastestMode = behavior === SearchResultDisplayBehavior.FASTEST;
-  const fastestMode = useFastestMode(isFastestMode, submittedQuery, searchState, searchSourceKey);
-  const displayedResults = isFastestMode ? fastestMode.results : searchState.results;
-
-  const formattedResults = useMemo(
-    () =>
-      formatSearchResults(
-        displayedResults,
-        filters.resolution,
-        filters.codec,
-        filters.other,
-        filters.sortBy,
-        filters.sortDirection,
-      ),
-    [
-      displayedResults,
-      filters.resolution,
-      filters.codec,
-      filters.other,
-      filters.sortBy,
-      filters.sortDirection,
-    ],
-  );
-
-  const fastestToastActionLabel = fastestMode.toast?.action.label ?? null;
-  const fastestToastIntentQuery = fastestMode.toast?.action.intent.query ?? null;
-  const fastestToastId = fastestMode.toast?.id ?? null;
-  const fastestToastKind = fastestMode.toast?.kind ?? null;
-  const fastestToastMessage = fastestMode.toast?.message ?? null;
-  const dispatchFastestIntent = fastestMode.dispatch;
-  const fastestToastDescriptor = useMemo(() => {
-    if (
-      !fastestToastActionLabel ||
-      !fastestToastIntentQuery ||
-      !fastestToastId ||
-      !fastestToastKind ||
-      !fastestToastMessage
-    ) {
-      return null;
-    }
-    return {
-      action: {
-        label: fastestToastActionLabel,
-        onClick: () => dispatchFastestIntent({ query: fastestToastIntentQuery, tag: "showAll" }),
-      },
-      id: fastestToastId,
-      kind: fastestToastKind,
-      message: fastestToastMessage,
-      position: "bottom-center" as const,
-    };
-  }, [
-    dispatchFastestIntent,
-    fastestToastActionLabel,
-    fastestToastId,
-    fastestToastIntentQuery,
-    fastestToastKind,
-    fastestToastMessage,
-  ]);
-
-  useSonnerToastDescriptor(fastestToastDescriptor);
-
-  const renderPhase = (() => {
-    if (!submittedQuery) return "idle";
-    if (!enabledIndexers.length) return "no-trackers";
-    if (isFastestMode ? fastestMode.state.tag === "loading" : searchState.hasPending)
-      return "loading";
-    if (formattedResults.length) return "results";
-    if (displayedResults.length) return "filter-empty";
-    if (searchState.failedCount > 0) return "failed";
-    return "empty";
-  })();
 
   function setSort(nextSortBy: ChillSettings["sortBy"]) {
     const nextDirection =
@@ -155,54 +54,42 @@ export function SearchPage() {
     return <SignInRedirect />;
   }
 
-  const combined = combineQueries(configQuery, indexersQuery);
+  const combined = search.setup;
 
   const content = match(combined)
     .with({ status: "pending" }, () => (submittedQuery.length > 0 ? <SearchLoading /> : null))
     .with({ status: "error" }, (q) => (
       <div className="mx-auto w-full max-w-2xl">
-        <UserErrorAlert
-          error={q.error}
-          pending={configQuery.isRefetching || indexersQuery.isRefetching}
-          onRetry={() => {
-            if (configQuery.isError) void configQuery.refetch();
-            if (indexersQuery.isError) void indexersQuery.refetch();
-          }}
-        />
+        <UserErrorAlert error={q.error} pending={search.refreshing} onRetry={search.retry} />
       </div>
     ))
-    .with({ status: "success" }, ({ data: [config, indexers] }) => {
-      const effective = toChillSettings(config);
-      const renderContent = match(renderPhase)
+    .with({ status: "success" }, ({ hasTrackers, titleBehavior }) => {
+      const renderContent = match(search.status)
         .with("idle", () => null)
         .with("loading", () => <SearchLoading />)
         .with("no-trackers", () => (
           <EmptyState
             icon="📡"
-            title={indexers.length ? "no trackers enabled." : "no trackers available."}
-            description={indexers.length ? "Pick a tracker so we know where to look." : undefined}
+            title={hasTrackers ? "no trackers enabled." : "no trackers available."}
+            description={hasTrackers ? "Pick a tracker so we know where to look." : undefined}
             action={
-              indexers.length ? (
+              hasTrackers ? (
                 <Button
                   id={recoveryTriggerId}
                   size="sm"
-                  onClick={() =>
+                  onClick={() => {
                     void router.navigate({
                       to: ".",
                       search: true,
                       hash: true,
                       ...settingsMask({ section: "trackers", origin: "recovery", depth: 1 }),
-                    })
-                  }
+                    });
+                  }}
                 >
                   tracker settings
                 </Button>
               ) : (
-                <Button
-                  size="sm"
-                  disabled={indexersQuery.isFetching}
-                  onClick={() => void indexersQuery.refetch()}
-                >
+                <Button size="sm" disabled={search.refreshing} onClick={search.retry}>
                   try again
                 </Button>
               )
@@ -210,7 +97,7 @@ export function SearchPage() {
           />
         ))
         .with("failed", () => {
-          const error = searchState.firstError;
+          const error = search.firstError;
           if (
             error instanceof ConnectError &&
             error.code === Code.InvalidArgument &&
@@ -219,20 +106,21 @@ export function SearchPage() {
           ) {
             return <UserErrorAlert className="mx-auto w-full max-w-2xl" error={error} />;
           }
-          const message =
-            searchState.failedCount < searchState.totalCount
-              ? "No matches found. Some sources were unavailable."
-              : isBackendUnavailableError(error) || isRateLimitedError(error)
-                ? localizeError(error).message.toLowerCase()
-                : "Search is temporarily unavailable.";
+          const message = search.someAvailable
+            ? "No matches found. Some sources were unavailable."
+            : isBackendUnavailableError(error) || isRateLimitedError(error)
+              ? localizeError(error).message.toLowerCase()
+              : "Search is temporarily unavailable.";
           return (
             <EmptyState
               icon="📡"
-              title={message}
+              title={search.error?.message ?? message}
               action={
-                <Button size="sm" onClick={() => startSearchGeneration(queryClient)}>
-                  try again
-                </Button>
+                search.error && !search.error.retryable ? undefined : (
+                  <Button size="sm" onClick={search.retry}>
+                    try again
+                  </Button>
+                )
               }
             />
           );
@@ -273,14 +161,12 @@ export function SearchPage() {
           <EmptyState
             icon="🤨"
             title={
-              displayedResults.length === 1
-                ? "We found one release."
-                : `We found ${displayedResults.length} releases.`
+              search.count === 1 ? "We found one release." : `We found ${search.count} releases.`
             }
             description={
-              displayedResults.length === 1
+              search.count === 1
                 ? "Your filters ruled it out."
-                : displayedResults.length === 2
+                : search.count === 2
                   ? "Your filters ruled out both."
                   : "Your filters ruled them all out."
             }
@@ -293,10 +179,10 @@ export function SearchPage() {
         ))
         .with("results", () => (
           <SearchResults
-            results={formattedResults}
+            results={search.results}
             sortBy={filters.sortBy}
             sortDirection={filters.sortDirection}
-            titleBehavior={effective.searchResultTitleBehavior}
+            titleBehavior={titleBehavior}
             groupReleases={groupReleases}
             onSort={setSort}
           />
@@ -305,6 +191,13 @@ export function SearchPage() {
 
       return (
         <>
+          {search.error && search.count > 0 ? (
+            <SearchError
+              error={search.error}
+              onRetry={search.retry}
+              className="mx-auto w-full max-w-7xl"
+            />
+          ) : null}
           {renderContent}
           {!settingsOpen && saveConfigMutation.error ? (
             <UserErrorAlert
@@ -318,26 +211,28 @@ export function SearchPage() {
     .exhaustive();
 
   return (
-    <SearchShell contentWidth="wide">
-      <section
-        data-page="search"
-        className="flex flex-col gap-3 lg:gap-6"
-        aria-busy={combined.status === "pending"}
-      >
-        <h1 className="sr-only">Search results</h1>
-        {submittedQuery.length > 0 ? (
-          <QuickFilters
-            className="lg:px-2.5"
-            filters={filters}
-            disabled={combined.status !== "success"}
-            onResolutionChange={setResolution}
-            onCodecChange={setCodec}
-            onSortChange={setLocalSort}
-            groupReleases={{ enabled: groupReleases, onChange: setGroupReleases }}
-          />
-        ) : null}
-        {content}
-      </section>
-    </SearchShell>
+    <LiveTrackers value={search.trackers}>
+      <SearchShell contentWidth="wide">
+        <section
+          data-page="search"
+          className="flex flex-col gap-3 lg:gap-6"
+          aria-busy={combined.status === "pending"}
+        >
+          <h1 className="sr-only">Search results</h1>
+          {submittedQuery.length > 0 ? (
+            <QuickFilters
+              className="lg:px-2.5"
+              filters={filters}
+              disabled={combined.status !== "success"}
+              onResolutionChange={setResolution}
+              onCodecChange={setCodec}
+              onSortChange={setLocalSort}
+              groupReleases={{ enabled: groupReleases, onChange: setGroupReleases }}
+            />
+          ) : null}
+          {content}
+        </section>
+      </SearchShell>
+    </LiveTrackers>
   );
 }

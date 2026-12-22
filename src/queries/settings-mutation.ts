@@ -21,20 +21,48 @@ export type SettingsSaveContext = {
 
 export type SettingsUpdate = UserSettings | ((settings: UserSettings) => UserSettings);
 
-type SmartSearchWrite = { smartSearchWrite: SettingsUpdate };
+type SearchPreferenceField = "smartSearch" | "searchRedesign";
 
-export type SettingsSave = SettingsUpdate | SmartSearchWrite;
+type MarkedSettingsWrite = {
+  markedUpdate: SettingsUpdate;
+  markedFields: readonly SearchPreferenceField[];
+};
 
-export function writeSmartSearch(update: SettingsUpdate): SmartSearchWrite {
-  return { smartSearchWrite: update };
+export type SettingsSave = SettingsUpdate | MarkedSettingsWrite;
+
+function markSettingsWrite(
+  update: SettingsUpdate,
+  fields: readonly SearchPreferenceField[],
+): MarkedSettingsWrite {
+  return { markedUpdate: update, markedFields: fields };
 }
 
-function isSmartSearchWrite(save: SettingsSave): save is SmartSearchWrite {
-  return typeof save === "object" && "smartSearchWrite" in save;
+export function writeSmartSearch(update: SettingsUpdate): MarkedSettingsWrite {
+  return markSettingsWrite(update, ["smartSearch"]);
+}
+
+export function writeSearchRedesign(update: SettingsUpdate): MarkedSettingsWrite {
+  return markSettingsWrite(update, ["searchRedesign"]);
+}
+
+export function writeSearchPreferences(update: SettingsUpdate): MarkedSettingsWrite {
+  return markSettingsWrite(update, ["smartSearch", "searchRedesign"]);
+}
+
+function isMarkedSettingsWrite(save: SettingsSave): save is MarkedSettingsWrite {
+  return typeof save === "object" && "markedUpdate" in save;
+}
+
+export function settingsSaveWritesSearchRedesign(save: SettingsSave | undefined) {
+  return save !== undefined && writeIncludesField(save, "searchRedesign");
 }
 
 function updateOf(save: SettingsSave) {
-  return isSmartSearchWrite(save) ? save.smartSearchWrite : save;
+  return isMarkedSettingsWrite(save) ? save.markedUpdate : save;
+}
+
+function writeIncludesField(save: SettingsSave, field: SearchPreferenceField) {
+  return isMarkedSettingsWrite(save) && save.markedFields.includes(field);
 }
 
 type SettingsCacheOptions = {
@@ -54,14 +82,23 @@ type UserSettingsMutationOptions = SettingsCacheOptions & {
   onSaved?: (saved: UserSettings, context: SettingsSaveContext | undefined) => void;
 };
 
-const confirmedSmartSearchByClient = new WeakMap<QueryClient, boolean>();
+type ConfirmedSearchPreferences = {
+  smartSearch?: boolean;
+  searchRedesign?: boolean;
+};
 
-function recordConfirmedSmartSearch(queryClient: QueryClient, settings: UserSettings | undefined) {
+const confirmedSearchPreferencesByClient = new WeakMap<QueryClient, ConfirmedSearchPreferences>();
+
+function recordConfirmedSearchPreferences(
+  queryClient: QueryClient,
+  settings: UserSettings | undefined,
+) {
   const smartSearch = settings?.search?.smartSearch;
-  if (smartSearch === undefined) {
-    confirmedSmartSearchByClient.delete(queryClient);
+  const searchRedesign = settings?.search?.searchRedesign;
+  if (smartSearch === undefined && searchRedesign === undefined) {
+    confirmedSearchPreferencesByClient.delete(queryClient);
   } else {
-    confirmedSmartSearchByClient.set(queryClient, smartSearch);
+    confirmedSearchPreferencesByClient.set(queryClient, { smartSearch, searchRedesign });
   }
 }
 
@@ -108,14 +145,20 @@ async function settingsForSave({
   }
 
   const serverSettings = await api.getUserSettings();
-  recordConfirmedSmartSearch(queryClient, serverSettings);
+  recordConfirmedSearchPreferences(queryClient, serverSettings);
   const next = applySettingsUpdate(serverSettings, update);
   return hasCompleteSettingsDomains(next) ? next : mergeSettingsDomains(serverSettings, next);
 }
 
-function withoutSmartSearch(settings: UserSettings) {
+function withoutUnmarkedSearchPreferences(settings: UserSettings, update: SettingsSave) {
   const next = clone(UserSettingsSchema, settings);
-  if (next.search) clearField(next.search, SearchSettingsSchema.field.smartSearch);
+  if (!next.search) return next;
+  if (!writeIncludesField(update, "smartSearch")) {
+    clearField(next.search, SearchSettingsSchema.field.smartSearch);
+  }
+  if (!writeIncludesField(update, "searchRedesign")) {
+    clearField(next.search, SearchSettingsSchema.field.searchRedesign);
+  }
   return next;
 }
 
@@ -125,9 +168,11 @@ async function saveSettings({
   update,
 }: Pick<SaveSettingsOptions, "api" | "queryClient" | "update">) {
   const settings = await settingsForSave({ api, queryClient, update: updateOf(update) });
+  const confirmed = confirmedSearchPreferencesByClient.get(queryClient);
   return api.saveUserSettings(
-    isSmartSearchWrite(update) ? settings : withoutSmartSearch(settings),
-    confirmedSmartSearchByClient.get(queryClient),
+    withoutUnmarkedSearchPreferences(settings, update),
+    confirmed?.smartSearch,
+    confirmed?.searchRedesign,
   );
 }
 
@@ -140,7 +185,7 @@ export async function prepareSettingsSave({
   await queryClient.cancelQueries({ queryKey: USER_SETTINGS_QUERY_KEY });
   const previousSettings = queryClient.getQueryData<UserSettings>(USER_SETTINGS_QUERY_KEY);
   if (cacheHoldsServerSettings(queryClient)) {
-    recordConfirmedSmartSearch(queryClient, previousSettings);
+    recordConfirmedSearchPreferences(queryClient, previousSettings);
   }
   const stagedSettings = previousSettings
     ? applySettingsUpdate(previousSettings, updateOf(update))
@@ -188,9 +233,11 @@ export function invalidateFailedSettingsSave({
 }: Pick<SettingsCacheOptions, "queryClient"> & {
   context: SettingsSaveContext | undefined;
 }) {
-  if (settingsSaveIsCurrent({ context, queryClient })) {
-    void queryClient.invalidateQueries({ queryKey: USER_SETTINGS_QUERY_KEY });
+  if (!settingsSaveIsCurrent({ context, queryClient })) return;
+  if (context?.previousSettings) {
+    queryClient.setQueryData(USER_SETTINGS_QUERY_KEY, context.previousSettings);
   }
+  void queryClient.invalidateQueries({ queryKey: USER_SETTINGS_QUERY_KEY });
 }
 
 export function userSettingsMutationOptions({
@@ -230,7 +277,7 @@ export function userSettingsMutationOptions({
     },
     onSuccess: (saved, update, context) => {
       if (readStoredToken() !== account) return;
-      recordConfirmedSmartSearch(queryClient, saved);
+      recordConfirmedSearchPreferences(queryClient, saved);
       cacheSavedSettings({ context, queryClient, settings: saved, writeCachedSettings });
       if (searchModeChanged(update, context?.previousSettings, saved)) {
         startSearchGeneration(queryClient);
@@ -259,8 +306,13 @@ function searchModeChanged(
   previous: UserSettings | undefined,
   saved: UserSettings,
 ) {
-  if (previous === undefined) return isSmartSearchWrite(save);
-  return (previous.search?.smartSearch ?? false) !== (saved.search?.smartSearch ?? false);
+  if (previous === undefined) {
+    return writeIncludesField(save, "smartSearch") || writeIncludesField(save, "searchRedesign");
+  }
+  return (
+    (previous.search?.smartSearch ?? false) !== (saved.search?.smartSearch ?? false) ||
+    (previous.search?.searchRedesign ?? false) !== (saved.search?.searchRedesign ?? false)
+  );
 }
 
 export function downloadFolderChanged(previous: UserSettings | undefined, saved: UserSettings) {

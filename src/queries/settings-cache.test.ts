@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   CatalogSettingsSchema,
   CatalogSort,
+  CodecFilter,
   DownloadSettingsSchema,
+  OtherFilter,
+  ResolutionFilter,
   SearchSettingsSchema,
   UserIndexerSchema,
   UserSettingsSchema,
@@ -111,6 +114,45 @@ describe("settings cache", () => {
     expect(readCachedCatalogSettings()?.catalog).toEqual(settings.catalog);
   });
 
+  it("round-trips empty search lists over cached non-empty lists", () => {
+    writeCachedSettings(
+      create(UserSettingsSchema, {
+        search: create(SearchSettingsSchema, {
+          codecFilters: [CodecFilter.X265],
+          disabledIndexerIds: ["yts"],
+          otherFilters: [OtherFilter.HDR],
+          resolutionFilters: [ResolutionFilter.RESOLUTION_FILTER_2160P],
+        }),
+        download: create(DownloadSettingsSchema),
+      }),
+    );
+    writeCachedSettings(
+      create(UserSettingsSchema, {
+        search: create(SearchSettingsSchema, {}),
+        download: create(DownloadSettingsSchema),
+      }),
+    );
+
+    const cached = readCachedSearchSettings();
+
+    expect(cached?.search?.codecFilters).toEqual([]);
+    expect(cached?.search?.disabledIndexerIds).toEqual([]);
+    expect(cached?.search?.otherFilters).toEqual([]);
+    expect(cached?.search?.resolutionFilters).toEqual([]);
+  });
+
+  it.each([true, false])("round-trips search redesign %s", (searchRedesign) => {
+    const settings = create(UserSettingsSchema, {
+      search: create(SearchSettingsSchema, { searchRedesign }),
+      download: create(DownloadSettingsSchema),
+    });
+
+    writeCachedSettings(settings);
+    const cached = readCachedSearchSettings();
+
+    expect(cached?.search?.searchRedesign).toBe(searchRedesign);
+  });
+
   it("rejects protobuf-decodable settings with missing required cache fields", () => {
     storage.set("chill.user-settings.v1", JSON.stringify({ search: {}, download: {} }));
 
@@ -168,6 +210,14 @@ describe("indexer cache", () => {
     writeCachedIndexers([indexer]);
 
     expect(readCachedIndexers()).toEqual([indexer]);
+  });
+
+  it("replaces cached indexers with an empty returned list", () => {
+    writeCachedIndexers([create(UserIndexerSchema, { id: "yts", name: "YTS", enabled: true })]);
+
+    writeCachedIndexers([]);
+
+    expect(readCachedIndexers()).toEqual([]);
   });
 
   it("rejects protobuf-decodable indexers with missing required cache fields", () => {
