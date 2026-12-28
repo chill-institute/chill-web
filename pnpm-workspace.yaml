@@ -14,7 +14,7 @@ catalog:
   vite-plus: 1.12.0
 overrides:
   vite@*: "catalog:"
-  "workbox-build@7.4.1>glob": "14.0.9"
+  "workbox-build@7.4.1>glob": "15.0.9"
 allowBuilds:
   esbuild: false
   workerd: false
