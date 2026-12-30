@@ -1,4 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { parse } from "yaml";
@@ -158,6 +160,50 @@ function parsed(file: string): unknown {
 }
 
 describe("wrangler delivery", () => {
+  test("only a docs-only push skips publishing, including multi-commit pushes", () => {
+    const workflow = parsed("_verify-app.yml");
+    const changes = steps(workflow, "verify-app").find((step) => step.id === "changes");
+    expect(changes?.env).toEqual({ BEFORE: "${{ github.event.before }}" });
+    const cwd = mkdtempSync(join(tmpdir(), "web-push-"));
+    try {
+      // Exercise the workflow's Git pathspecs against a disposable history.
+      execFileSync("bash", ["-eu"], {
+        cwd,
+        env: { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_NOSYSTEM: "1" },
+        input: `
+          git init -q
+          git config user.name test
+          git config user.email test@example.test
+          git commit -qm base --allow-empty
+          BEFORE=$(git rev-parse HEAD)
+          GITHUB_OUTPUT=output
+          check() {
+            git add -- "$2"
+            git commit -qm fixture
+            : >output
+            ${String(changes?.run)}
+            test "$(cat output)" = "$1"
+          }
+          mkdir docs
+          touch DESIGN.md docs/deployment.md
+          check docs-only=true DESIGN.md
+          check docs-only=true docs/deployment.md
+          for page in about help privacy; do
+            BEFORE=$(git rev-parse HEAD)
+            touch "docs/$page.md"
+            check '' "docs/$page.md"
+          done
+          BEFORE=$(git rev-parse HEAD)
+          touch app.ts README.md
+          check '' app.ts
+          check '' README.md
+        `,
+      });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   test("no workflow reads SST state or the retired Cloudflare token", () => {
     for (const [name, w] of workflows()) {
       expect(w, name).not.toMatch(/\bSST_|\bsst\b|age-identity|secrets\.CLOUDFLARE_API_TOKEN/i);
@@ -174,6 +220,13 @@ describe("wrangler delivery", () => {
     );
     expect(verified).toBeGreaterThanOrEqual(0);
     expect(deployed).toBeGreaterThan(verified);
+    const install = deploy.findIndex(
+      (step) => step.run === "vp exec playwright install --with-deps chromium",
+    );
+    expect(install).toBeGreaterThanOrEqual(0);
+    expect(install).toBeLessThan(deployed);
+    expect(deploy[deployed + 1]).toMatchObject({ run: "node scripts/ci/smoke.ts" });
+    expect(deploy[deployed + 1]["continue-on-error"]).toBeUndefined();
     expect(deploy[deployed].env).toEqual({
       CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_DEFAULT_ACCOUNT_ID }}",
       CLOUDFLARE_API_TOKEN: "${{ secrets.WEB_CLOUDFLARE_API_TOKEN }}",
@@ -208,6 +261,9 @@ describe("wrangler delivery", () => {
     const workflow = parsed("main.yml");
     expect(String(workflowJob(workflow, "deploy-app").if)).toContain(
       "vars.WEB_PRODUCTION_AUTO_DEPLOY_ENABLED == 'true'",
+    );
+    expect(String(workflowJob(workflow, "deploy-app").if)).toContain(
+      "needs.verify-app.outputs.docs-only != 'true'",
     );
     expect(String(workflowJob(workflow, "e2e").if)).toContain(
       "vars.WEB_PRODUCTION_AUTO_DEPLOY_ENABLED != 'true'",

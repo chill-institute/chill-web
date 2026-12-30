@@ -34,7 +34,10 @@ jobs:
 
   deploy-app:
     needs: [workflow-security, verify-app]
-    if: ${{ vars.WEB_PRODUCTION_AUTO_DEPLOY_ENABLED == 'true' && needs.workflow-security.result == 'success' && needs.verify-app.result == 'success' }}
+    if: >-
+      ${{ vars.WEB_PRODUCTION_AUTO_DEPLOY_ENABLED == 'true' &&
+          needs.workflow-security.result == 'success' && needs.verify-app.result == 'success' &&
+          needs.verify-app.outputs.docs-only != 'true' }}
     concurrency:
       group: web-deploy-production
       queue: max
