@@ -7,7 +7,8 @@ to the web app.
 ## Colors and type
 
 [styles.css](./src/ui/styles.css) defines semantic utilities, shadcn aliases,
-type sizes, tracking and motion. Use theme tokens instead of raw palette values.
+type sizes, tracking, motion and the `--font-sans` and `--font-serif` fallback
+stacks. Use theme tokens instead of raw palette values.
 
 - `border-border-control` marks inputs, selects, checkboxes and bordered buttons.
   `border-border-strong` is decorative and falls below control contrast in dark mode.
@@ -21,21 +22,25 @@ type sizes, tracking and motion. Use theme tokens instead of raw palette values.
 ## Components
 
 [Shared components](./src/ui/components/) include `Button`, `IconButton`,
-`Tabs`, `SortRow`, `NativeSelect`, `EmptyState`, `UserErrorAlert`, `Skeleton`,
-`PosterCard` and `ResponsiveModal`. [Primitives](./src/ui/components/ui/) and
+`Tabs`, `SortRow`, `NativeSelect`, `EmptyState`, `Skeleton`, `PosterCard` and
+`ResponsiveModal`. [UserErrorAlert](./src/auth/components/user-error-alert.tsx)
+lives with authentication. [Primitives](./src/ui/components/ui/) and
 [components.json](./components.json) define the shadcn integration.
 
 Use variant and size props. [Lint rules](./vite.config.ts) restrict component
 restyling, arbitrary values and inline styles outside `src/ui/components/`.
 Lucide icons use component sizing and `data-icon` where supported. Toast icons
 align with the first line. Rating stars are decorative beside the numeric value.
-Tracker logos use `logoUrl` on the same light `tracker-logo` tile in both themes.
+Tracker logos use `logoUrl` on the same light `tracker-logo` tile in both themes,
+without per-indexer filters or theme-specific logo swaps.
 
 ## Layout and interaction
 
 - Search uses a desktop table and mobile cards. Catalogs use poster grids and
   detail modals. Reserve a viewport for results so the footer stays put.
-- Cards use borders. Modals, posters and drawers use `shadow-modal`,
+- Keep search and catalog pages free of promotional sections and decorative filler.
+  Use faint surfaces for secondary panels and bordered cards for independent or
+  interactive items. Modals, posters and drawers use `shadow-modal`,
   `shadow-poster` and `shadow-drawer` respectively.
 - `shadow-press` marks default and primary buttons, popovers, tooltips, toasts,
   auth and status panels. Stamped buttons shift 1px and lose the shadow on
