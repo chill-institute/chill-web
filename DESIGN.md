@@ -1,9 +1,8 @@
-# Design
+# Web design
 
-`chill.institute` uses stone-and-paper surfaces, Metric and Family type, hard
-1px borders, compact controls, and stamped button motion. Search is dense:
-table-first on desktop, card-first on mobile. Catalog browsing is image-first:
-poster grids and detail modals.
+Start with the [shared design guidelines](https://github.com/chill-institute/.github/blob/main/DESIGN.md)
+for visual identity, color meanings, accessibility and voice. This guide covers
+how the web app implements them.
 
 Token values and component variants live in the source files below.
 
@@ -27,13 +26,8 @@ and panels use `border-border-strong`, which is decorative and sits under
 `text-fg-4` meets 4.5:1 only on `bg-surface-2`; use `text-fg-3` for text on
 `bg-app` or `bg-surface`, and keep `text-fg-4` for separators and icons there.
 
-Accents are sparse and semantic:
-
-- amber: ratings and filled stars only; the star is decorative beside the
-  rating value, so never let amber carry meaning alone
-- green: successful transfers and put.io follow-up actions only
-- red: destructive and error states only
-- hot pink and purple: brand assets and special moments, never product chrome
+Follow the [shared accent meanings](https://github.com/chill-institute/.github/blob/main/DESIGN.md#visual-identity).
+Render filled stars beside the numeric rating and mark them decorative.
 
 Gradients only for movie and TV detail image scrims. Blur only on the dialog and
 drawer overlays and the modal close button; the sticky header is opaque.
@@ -54,17 +48,13 @@ reset.
   serif, no monospace anywhere in product UI.
 - Font sizes, tracking, and responsive input sizing live in
   [styles.css](./src/ui/styles.css). Use theme tokens for off-scale sizes.
-- Labels are mostly lowercase (`movies`, `tv shows`, `seeders`, `send to
-  put.io`); longer headings may use sentence case. The voice is one operator
-  running a useful thing, not a SaaS brand.
 
 ## Layout
 
-Utilitarian and dense: search routes center on results, catalog routes on
-browsing. No marketing sections, heroes, or decorative filler. Use the lightest
-separation that works: whitespace for related groups, borders for siblings,
-faint surfaces for secondary panels, bordered cards only for independent or
-interactive objects, modals, and mobile result cards.
+Use a results table on desktop and result cards on mobile. Catalog routes use
+poster grids and detail modals. Omit marketing sections, heroes and decorative
+filler. Use faint surfaces for secondary panels and
+bordered cards for independent or interactive objects, modals and mobile results.
 
 ## Elevation & Depth
 
