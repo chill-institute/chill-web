@@ -10,14 +10,14 @@ to the web app.
 type sizes, tracking, motion and the `--font-sans` and `--font-serif` fallback
 stacks. Use theme tokens instead of raw palette values.
 
-- `border-border-control` marks inputs, selects, checkboxes and bordered buttons.
+- `border-border-control` marks inputs, selects, checkboxes and default buttons.
   `border-border-strong` is decorative and falls below control contrast in dark mode.
 - In light mode, `text-fg-4` meets text contrast only on `bg-surface-2`. Use
   `text-fg-3` for text on `bg-app` and `bg-surface`.
 - The app uses only the two shared typefaces. Family also covers app names,
-  headings and table narration.
+  headings and the title column header in search results.
 - Gradients are limited to detail image scrims. Only dialog and drawer overlays
-  and the modal close button use blur. The sticky header is opaque.
+  and the modal close button use backdrop blur. The sticky header is opaque.
 
 ## Components
 
@@ -40,7 +40,7 @@ without per-indexer filters or theme-specific logo swaps.
   detail modals. Reserve a viewport for results so the footer stays put.
 - Keep search and catalog pages free of promotional sections and decorative filler.
   Use faint surfaces for secondary panels and bordered cards for independent or
-  interactive items. Modals, posters and drawers use `shadow-modal`,
+  interactive items. Modals, detail posters and drawers use `shadow-modal`,
   `shadow-poster` and `shadow-drawer` respectively.
 - `shadow-press` marks default and primary buttons, popovers, tooltips, toasts,
   auth and status panels. Stamped buttons shift 1px and lose the shadow on
