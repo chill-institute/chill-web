@@ -2,6 +2,10 @@ name: Verify App
 
 on:
   workflow_call:
+    outputs:
+      docs-only:
+        description: The push changed only repository documentation.
+        value: ${{ jobs.verify-app.outputs.docs-only }}
     inputs:
       artifact-name:
         description: Name for the built dist artifact.
@@ -19,12 +23,28 @@ permissions:
 jobs:
   verify-app:
     runs-on: ubuntu-26.04
+    outputs:
+      docs-only: ${{ steps.changes.outputs.docs-only }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
           persist-credentials: false
+
+      - name: Check for documentation-only pushes
+        id: changes
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Some Markdown is bundled into the app. Exclude only known repository docs.
+          if git diff --quiet --no-renames "$BEFORE" HEAD -- . \
+            ':(exclude,top,glob)*.md' ':(exclude,glob).agents/skills/**/*.md' \
+            ':(exclude)docs/architecture.md' ':(exclude)docs/deployment.md'; then
+            echo 'docs-only=true' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Vite+
         uses: ./.github/actions/setup-vite-plus

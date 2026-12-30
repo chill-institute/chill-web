@@ -48,7 +48,8 @@ pnpm exec vp run verify
 
 ## Proof map
 
-Browser lanes use mocked API responses and leave `playwright-report/`.
+Pre-deploy browser tests use mocked API responses and leave `playwright-report/`.
+The [production smoke check](./docs/deployment.md#delivery) runs after publishing.
 
 | Change             | Check                                                                         | CI                                                                  |
 | ------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -60,7 +61,4 @@ Browser lanes use mocked API responses and leave `playwright-report/`.
 | Android install    | [Maestro flow](./.maestro/android-pwa-add-to-home-screen.yaml) on an emulator | [PWA](./.github/workflows/pwa-installability.yml): dispatch, weekly |
 | Workflows          | shared Actionlint and Zizmor scan                                             | [Main](./.github/workflows/main.yml): `main` push, before deploy    |
 
-Gaps:
-
-- No lane runs against a live API or checks deployed hosts; run the
-  [post-deploy checks](./docs/deployment.md#delivery) by hand.
+Redirect and auth-start checks remain manual. The smoke check never signs in.
