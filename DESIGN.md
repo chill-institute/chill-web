@@ -1,8 +1,6 @@
 # Web design
 
-The [shared design guidelines](https://github.com/chill-institute/.github/blob/main/DESIGN.md)
-cover typography, accent colors, contrast and voice. This reference maps them
-to the web app.
+Web implementation of the [shared design guidelines](https://github.com/chill-institute/.github/blob/main/DESIGN.md).
 
 ## Colors and type
 
@@ -14,20 +12,17 @@ stacks. Use theme tokens instead of raw palette values.
   `border-border-strong` is decorative and falls below control contrast in dark mode.
 - In light mode, `text-fg-4` meets text contrast only on `bg-surface-2`. Use
   `text-fg-3` for text on `bg-app` and `bg-surface`.
-- The app uses only the two shared typefaces. Family also covers app names,
+- Use only the shared font stacks. The serif also appears in app names,
   headings and the title column header in search results.
 - Gradients are limited to detail image scrims. Only dialog and drawer overlays
   and the modal close button use backdrop blur. The sticky header is opaque.
 
 ## Components
 
-[Shared components](./src/ui/components/) include `Button`, `IconButton`,
-`Tabs`, `SortRow`, `NativeSelect`, `EmptyState`, `Skeleton`, `PosterCard` and
-`ResponsiveModal`. [UserErrorAlert](./src/auth/components/user-error-alert.tsx)
-lives with authentication. [Primitives](./src/ui/components/ui/) and
-[components.json](./components.json) define the shadcn integration.
-
-Use variant and size props. [Lint rules](./vite.config.ts) restrict component
+Use the variant and size props on [shared components](./src/ui/components/).
+[UserErrorAlert](./src/auth/components/user-error-alert.tsx) lives with authentication.
+[Primitives](./src/ui/components/ui/) and [components.json](./components.json)
+define the shadcn integration. [Lint rules](./vite.config.ts) restrict component
 restyling, arbitrary values and inline styles outside `src/ui/components/`.
 Lucide icons use component sizing and `data-icon` where supported. Toast icons
 align with the first line. Rating stars are decorative beside the numeric value.
