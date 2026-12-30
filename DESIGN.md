@@ -1,104 +1,58 @@
 # Web design
 
-Start with the [shared design guidelines](https://github.com/chill-institute/.github/blob/main/DESIGN.md)
-for visual identity, color meanings, accessibility and voice. This guide covers
-how the web app implements them.
+The [shared design guidelines](https://github.com/chill-institute/.github/blob/main/DESIGN.md)
+cover typography, accent colors, contrast and voice. This reference maps them
+to the web app.
 
-Token values and component variants live in the source files below.
+## Colors and type
 
-- Tokens, fonts, motion, heading styles: `src/ui/styles.css`
-- shadcn/base primitives: `src/ui/components/ui/`
-- Shared components: `src/ui/components/`
-- App and catalog surfaces: `src/components/`, `src/catalog/components/`
+[styles.css](./src/ui/styles.css) defines semantic utilities, shadcn aliases,
+type sizes, tracking, motion and the `--font-sans` and `--font-serif` fallback
+stacks. Use theme tokens instead of raw palette values.
 
-## Colors
-
-Use the semantic utilities in `src/ui/styles.css`, such as `bg-app`,
-`bg-surface`, `text-fg-1`, `text-fg-3`, `border-border-strong`,
-`border-border-control`, `border-border-faint`, `text-success`, and `text-error`. No raw blue, indigo,
-gray, slate, purple, or marketing gradients.
-
-Contrast floors: 4.5:1 for text, 3:1 for icons, control borders, and focus
-rings, against the background each actually sits on. Inputs, selects,
-checkboxes, and bordered buttons use `border-border-control`; dividers, cards,
-and panels use `border-border-strong`, which is decorative and sits under
-3:1 in dark mode. In light mode
-`text-fg-4` meets 4.5:1 only on `bg-surface-2`; use `text-fg-3` for text on
-`bg-app` or `bg-surface`, and keep `text-fg-4` for separators and icons there.
-
-Follow the [shared accent meanings](https://github.com/chill-institute/.github/blob/main/DESIGN.md#visual-identity).
-Render filled stars beside the numeric rating and mark them decorative.
-
-Gradients only for movie and TV detail image scrims. Blur only on the dialog and
-drawer overlays and the modal close button; the sticky header is opaque.
-
-## shadcn Compatibility
-
-The alias mapping lives in [styles.css](./src/ui/styles.css), and CLI paths
-in [components.json](./components.json).
-
-Run the shadcn CLI from the repo root, review the diff, and translate classes
-before shipping. Use `--overwrite` only when the user asks for an upstream
-reset.
-
-## Typography
-
-- Metric is the UI and body font. Family, regular weight only, is the serif for
-  app names, headings, table narration, and titles. No third font, no bold
-  serif, no monospace anywhere in product UI.
-- Font sizes, tracking, and responsive input sizing live in
-  [styles.css](./src/ui/styles.css). Use theme tokens for off-scale sizes.
-
-## Layout
-
-Use a results table on desktop and result cards on mobile. Catalog routes use
-poster grids and detail modals. Omit marketing sections, heroes and decorative
-filler. Use faint surfaces for secondary panels and
-bordered cards for independent or interactive objects, modals and mobile results.
-
-## Elevation & Depth
-
-- `shadow-press`, a 1px hard stamp, marks default and primary buttons,
-  popovers, tooltips, toasts, and the auth and status panels. On press, stamped
-  buttons shift 1px and drop it; ghost and icon buttons scale instead.
-- Other cards use borders, not shadows. Modals use `shadow-modal`, detail
-  posters `shadow-poster`, drawers `shadow-drawer`.
+- `border-border-control` marks inputs, selects, checkboxes and bordered buttons.
+  `border-border-strong` is decorative and falls below control contrast in dark mode.
+- In light mode, `text-fg-4` meets text contrast only on `bg-surface-2`. Use
+  `text-fg-3` for text on `bg-app` and `bg-surface`.
+- The app uses only the two shared typefaces. Family also covers app names,
+  headings and table narration.
+- Gradients are limited to detail image scrims. Only dialog and drawer overlays
+  and the modal close button use blur. The sticky header is opaque.
 
 ## Components
 
-Reuse before writing markup: `Button`, `IconButton`, `Tabs`/`TabsList`/
-`TabsTrigger` and `SortRow` for mode and sort controls, `NativeSelect`,
-`Empty` or `EmptyState`, `Alert` and `UserErrorAlert`, `Skeleton`,
-`PosterCard`, and `ResponsiveModal`, `SettingsModal`, or the shadcn dialog and
-drawer primitives for overlays.
+[Shared components](./src/ui/components/) include `Button`, `IconButton`,
+`Tabs`, `SortRow`, `NativeSelect`, `EmptyState`, `Skeleton`, `PosterCard` and
+`ResponsiveModal`. [UserErrorAlert](./src/auth/components/user-error-alert.tsx)
+lives with authentication. [Primitives](./src/ui/components/ui/) and
+[components.json](./components.json) define the shadcn integration.
 
-Tracker logos render from the engine `logoUrl` on the fixed light
-`tracker-logo` tile in both themes. Do not add per-indexer color filters or
-theme-specific logo swaps.
+Use variant and size props. [Lint rules](./vite.config.ts) restrict component
+restyling, arbitrary values and inline styles outside `src/ui/components/`.
+Lucide icons use component sizing and `data-icon` where supported. Toast icons
+align with the first line. Rating stars are decorative beside the numeric value.
+Tracker logos use `logoUrl` on the same light `tracker-logo` tile in both themes,
+without per-indexer filters or theme-specific logo swaps.
 
-Pick appearance with the component's variant and size props. Outside
-`src/ui/components/`, lint rejects classes that restyle a component, arbitrary
-values, and inline styles. Exceptions and contracts live in
-[vite.config.ts](./vite.config.ts).
+## Layout and interaction
 
-Use lucide icons with component-supported sizing and `data-icon` where
-expected. Center toast icons on the first line of text, even when the message
-wraps.
-
-Reserve emoji for these cues:
-
-- 🤠 marks the results table’s action column and searches with no matches.
-- 🤨 means filters hide all results.
-- 📡 marks tracker problems and failed searches.
-- 🍿 and 📺 mark empty movie and TV catalogs, respectively.
+- Search uses a desktop table and mobile cards. Catalogs use poster grids and
+  detail modals. Reserve a viewport for results so the footer stays put.
+- Keep search and catalog pages free of promotional sections and decorative filler.
+  Use faint surfaces for secondary panels and bordered cards for independent or
+  interactive items. Modals, posters and drawers use `shadow-modal`,
+  `shadow-poster` and `shadow-drawer` respectively.
+- `shadow-press` marks default and primary buttons, popovers, tooltips, toasts,
+  auth and status panels. Stamped buttons shift 1px and lose the shadow on
+  press. Ghost and icon buttons scale.
+- The cowboy marks the action column and no matches. The raised eyebrow means
+  filters hide all results. The antenna signals search or tracker failures.
+  Popcorn and television mark empty movie and TV catalogs.
 
 ## Loading transitions
 
-- Keep known controls mounted and disabled while settings load.
-- Skeletons match loaded card geometry at each breakpoint, including metadata
-  and action rows.
-- Movie and TV details keep a viewport-bounded frame with a scrolling body.
-- Settings size to content under a viewport limit, with no fixed-height gaps;
-  errors stay with the failing section, and the footer holds links and version.
-- Search and catalog content reserve at least one viewport so a short response
-  does not pull the footer up.
+- Skeletons match card geometry at each breakpoint, including metadata and actions.
+- Movie and TV details scroll inside a viewport-bounded frame.
+- Settings keep known controls mounted and disabled while loading. The panel
+  fits its content up to the viewport limit, with errors beside the affected
+  section and links and version in the footer.
